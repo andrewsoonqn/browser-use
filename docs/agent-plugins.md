@@ -80,8 +80,9 @@ file; an explicitly selected missing file is an error.
 The existing launch, category, URL restriction, network-redaction, and bridge options
 from `BrowserUseConfig` are supported. `userDataDir` and `executablePath` must be
 absolute paths (a leading `~/` is supported). An explicit `userDataDir` can share a
-**dedicated automation identity** across clients; coordinate profile ownership and
-never point it at the user's daily Chrome directory. The chosen identity is retained
+**dedicated automation identity** across clients; simultaneous runtimes attach to the
+same live backend rather than owning the profile in parallel. Never point it at the
+user's daily Chrome directory. The chosen identity is retained
 when switching through fresh or existing mode and back to persistent. `wsHeaders`
 belongs to a host-managed secret-bearing configuration file, not the plugin bundle.
 The core does not disable Chrome's sandbox.

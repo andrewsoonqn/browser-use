@@ -219,6 +219,130 @@ describe('shared attach', () => {
     }
   })
 
+  it('waits for a concurrently starting owner to advertise before attaching', async () => {
+    const profile = mkdtempSync(join(tmpdir(), 'pi-shared-start-race-'))
+    const timer = setTimeout(() => {
+      advertiseBackend(profile, {
+        pid: process.pid,
+        browserUrl: 'http://127.0.0.1:58886',
+        port: 58886,
+        sessionId: 'starting-peer',
+        startedAt: new Date().toISOString(),
+      })
+    }, 25)
+    try {
+      let launched = 0
+      const backend = new PersistentBackend({
+        config: { sessionMode: 'persistent', headless: true, userDataDir: profile },
+        launch: async () => {
+          launched += 1
+          throw new Error('must not launch')
+        },
+        lock: () => {
+          throw new ProfileLockedError(profile, process.pid)
+        },
+      })
+      const attach = await backend.start()
+      assert.equal(attach.browserUrl, 'http://127.0.0.1:58886')
+      assert.equal(backend.owned, false)
+      assert.equal(backend.running(), true)
+      assert.equal(launched, 0)
+      await backend.stop()
+    } finally {
+      clearTimeout(timer)
+      sweep(profile)
+    }
+  })
+
+  it('becomes the owner when a starting peer releases the lock without advertising', async () => {
+    const profile = mkdtempSync(join(tmpdir(), 'pi-shared-owner-handoff-'))
+    try {
+      let lockCalls = 0
+      let launches = 0
+      const backend = new PersistentBackend({
+        config: { sessionMode: 'persistent', headless: true, userDataDir: profile },
+        sharedStartTimeoutMs: 250,
+        launch: async () => {
+          launches += 1
+          return makeChrome(58885)
+        },
+        lock: () => {
+          lockCalls += 1
+          if (lockCalls === 1) throw new ProfileLockedError(profile, process.pid)
+          return makeLock()
+        },
+      })
+      const attach = await backend.start()
+      try {
+        assert.equal(attach.browserUrl, 'http://127.0.0.1:58885')
+        assert.equal(backend.owned, true)
+        assert.equal(launches, 1)
+        assert.ok(lockCalls >= 2)
+      } finally {
+        await backend.stop()
+      }
+    } finally {
+      sweep(profile)
+    }
+  })
+
+  it('resets the startup wait when a different peer takes over the lock', async () => {
+    const profile = mkdtempSync(join(tmpdir(), 'pi-shared-owner-change-'))
+    let advertiseTimer
+    try {
+      let lockCalls = 0
+      const backend = new PersistentBackend({
+        config: { userDataDir: profile },
+        sharedStartTimeoutMs: 20,
+        launch: async () => {
+          throw new Error('must not launch')
+        },
+        lock: () => {
+          lockCalls += 1
+          if (lockCalls === 1) throw new ProfileLockedError(profile, 111)
+          if (lockCalls === 2) {
+            advertiseTimer = setTimeout(() => {
+              advertiseBackend(profile, {
+                pid: process.pid,
+                browserUrl: 'http://127.0.0.1:58884',
+                port: 58884,
+                sessionId: 'replacement-peer',
+                startedAt: new Date().toISOString(),
+              })
+            }, 0)
+          }
+          throw new ProfileLockedError(profile, 222)
+        },
+      })
+      const attach = await backend.start()
+      assert.equal(attach.browserUrl, 'http://127.0.0.1:58884')
+      assert.equal(backend.owned, false)
+      await backend.stop()
+    } finally {
+      clearTimeout(advertiseTimer)
+      sweep(profile)
+    }
+  })
+
+  it('times out when a live lock holder never advertises or releases', async () => {
+    const profile = mkdtempSync(join(tmpdir(), 'pi-shared-start-timeout-'))
+    try {
+      const backend = new PersistentBackend({
+        config: { userDataDir: profile },
+        sharedStartTimeoutMs: 5,
+        launch: async () => {
+          throw new Error('must not launch')
+        },
+        lock: () => {
+          throw new ProfileLockedError(profile, process.pid)
+        },
+      })
+      await assert.rejects(() => backend.start(), ProfileLockedError)
+    } finally {
+      sweep(profile)
+    }
+  })
+
   it('restart refuses on a shared backend', async () => {
     const profile = mkdtempSync(join(tmpdir(), 'pi-shared-restart-'))
     try {

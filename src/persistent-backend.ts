@@ -42,6 +42,11 @@ import {
 import { prepareBrowserProfile } from './profile.js'
 import { DEFAULT_PROFILE_DIR, type BrowserUseConfig } from './config.js'
 
+// A cold owner can spend two 15s DevTools readiness attempts in launchChrome;
+// leave margin for process setup while keeping a stuck peer bounded.
+const SHARED_START_TIMEOUT_MS = 45_000
+const SHARED_START_POLL_MS = 50
+
 export interface AttachedClient {
   close(): Promise<void>
 }
@@ -57,7 +62,13 @@ export interface PersistentBackendOptions {
   lock?: (profileDir: string) => ProfileLockHandle
   /** Build the MCP client already pointed at `browserUrl`. */
   attachClient?: (config: BrowserUseConfig) => AttachedClient
+  /** Maximum wait for a concurrently starting peer to advertise. Default 45s. */
+  sharedStartTimeoutMs?: number
 }
+
+type ProfileStart =
+  | { kind: 'owned'; lock: ProfileLockHandle }
+  | { kind: 'shared'; advert: BackendAdvert }
 
 /**
  * Snapshot `pid command-line` pairs for every running process.
@@ -197,6 +208,43 @@ export class PersistentBackend {
   }
 
   /**
+   * Acquire ownership, or discover the live peer that won the startup race.
+   * Lock acquisition precedes Chrome launch and the advert follows only after
+   * DevTools is ready, so a single lookup misses every simultaneous start.
+   * Poll for either outcome: advertise-and-share, or release-and-own.
+   */
+  private async acquireProfileStart(
+    profileDir: string,
+    signal?: AbortSignal
+  ): Promise<ProfileStart> {
+    const timeoutMs = this.options.sharedStartTimeoutMs ?? SHARED_START_TIMEOUT_MS
+    let ownerPid: number | null | undefined
+    let deadline = 0
+    for (;;) {
+      if (signal?.aborted) throw new Error('Persistent backend start aborted.')
+      try {
+        return { kind: 'owned', lock: this.acquireLock(profileDir) }
+      } catch (error) {
+        if (!(error instanceof ProfileLockedError)) throw error
+        const advert = readLiveAdvert(profileDir)
+        if (advert) return { kind: 'shared', advert }
+        // A failed first owner may hand the lock to another starter just
+        // before its own deadline; that replacement gets a full startup window.
+        const lockedBy = error.holderPid ?? null
+        if (ownerPid === undefined || lockedBy !== ownerPid) {
+          ownerPid = lockedBy
+          deadline = Date.now() + timeoutMs
+        }
+        const remainingMs = deadline - Date.now()
+        if (remainingMs <= 0) throw error
+        await new Promise((resolve) =>
+          setTimeout(resolve, Math.min(SHARED_START_POLL_MS, remainingMs))
+        )
+      }
+    }
+  }
+
+  /**
    * Start Pi-owned Chrome and prepare the MCP attach config. When an
    * `attachClient` factory was injected, the client is created here;
    * otherwise the caller builds its DevToolsClient from `attachConfig()`.
@@ -208,22 +256,16 @@ export class PersistentBackend {
     if (this.running()) return this.attachConfig()
     if (signal?.aborted) throw new Error('Persistent backend start aborted.')
     const profileDir = this.profileDir()
-    try {
-      this.lock = this.acquireLock(profileDir)
-    } catch (error) {
+    const profileStart = await this.acquireProfileStart(profileDir, signal)
+    if (profileStart.kind === 'shared') {
       // A live peer owns Chrome: share it instead of failing. No lock, no
       // kill rights — this session only borrows pages.
-      if (error instanceof ProfileLockedError) {
-        const advert = readLiveAdvert(profileDir)
-        if (advert) {
-          this.sharedAdvert = advert
-          const attach = this.attachConfig()
-          if (this.attachClient) this.client = this.attachClient(attach)
-          return attach
-        }
-      }
-      throw error
+      this.sharedAdvert = profileStart.advert
+      const attach = this.attachConfig()
+      if (this.attachClient) this.client = this.attachClient(attach)
+      return attach
     }
+    this.lock = profileStart.lock
     try {
       // Self-healing: reap Pi-managed orphans from crashed sessions before
       // launching (same user-data-dir + debugging flags, never our pid,
