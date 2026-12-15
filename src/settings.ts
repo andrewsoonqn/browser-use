@@ -20,7 +20,7 @@ function expandEnv(value: unknown): unknown {
 function readSection(filePath: string, expand: boolean): BrowserUseConfig {
   try {
     const parsed = JSON.parse(readFileSync(filePath, 'utf-8')) as Record<string, unknown>
-    const section = parsed['pi-browser-use']
+    const section = parsed['browser-use'] ?? parsed['pi-browser-use']
     if (!section || typeof section !== 'object' || Array.isArray(section)) return {}
     return (expand ? expandEnv(section) : section) as BrowserUseConfig
   } catch (error) {
@@ -30,7 +30,7 @@ function readSection(filePath: string, expand: boolean): BrowserUseConfig {
 }
 
 /**
- * Load the "pi-browser-use" section. Priority: user settings, then trusted
+ * Load the "browser-use" section. Priority: user settings, then trusted
  * project settings (<cwd>/.pi/settings.json, no env expansion). Project
  * settings apply only when the session trusts the project.
  */

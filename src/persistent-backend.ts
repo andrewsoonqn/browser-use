@@ -30,7 +30,7 @@ import {
   type ChromeProcess,
 } from './chrome-launcher.js'
 import { execFileSync } from 'node:child_process'
-import { ensureNamedProfile, PI_PROFILE_NAME } from './named-profile.js'
+import { ensureNamedProfile } from './named-profile.js'
 import { acquireProfileLock, ProfileLockedError, type ProfileLockHandle } from './profile-lock.js'
 import {
   advertiseBackend,
@@ -276,13 +276,13 @@ export class PersistentBackend {
       }
       prepareBrowserProfile({ ...this.options.config, userDataDir: profileDir })
       // Pin the named Pi profile; migrate legacy layouts once, under lock.
-      ensureNamedProfile(profileDir)
+      const profile = ensureNamedProfile(profileDir)
       // Explicit headed wins; otherwise infer from config (headless:false
       // means headed) so direct construction can't silently go headless.
       const headed = this.options.headed ?? this.options.config.headless === false
       const chrome = await this.launch({
         userDataDir: profileDir,
-        profileDirectory: PI_PROFILE_NAME,
+        profileDirectory: profile.name,
         headless: !headed,
         chromeArgs: this.options.config.chromeArgs,
         executablePath: this.options.config.executablePath,

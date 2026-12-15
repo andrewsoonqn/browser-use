@@ -1,10 +1,10 @@
 /**
  * Pi Existing-mode tab broker (spec sections 14-18).
  *
- * All Pi-created tabs in the user's own Chrome must:
+ * All agent-created tabs in the user's own Chrome must:
  *   1. open inactive (active: false — never focus the browser),
  *   2. live in a normal existing window (never a popup/devtools window),
- *   3. enter the group named exactly "pi-browser-use",
+ *   3. enter the group named exactly "browser-use",
  *   4. leave that group collapsed,
  *   5. never activate or focus any window as part of lookup/creation.
  *
@@ -12,7 +12,7 @@
  * always queried by title and recreated when absent — never persisted.
  */
 
-const PI_GROUP_TITLE = 'pi-browser-use'
+const PI_GROUP_TITLE = 'browser-use'
 
 /**
  * Prefer the user's last-focused normal window without focusing anything.

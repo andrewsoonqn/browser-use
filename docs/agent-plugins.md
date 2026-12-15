@@ -4,7 +4,7 @@ One browser runtime, two host adapters: native Pi and a portable stdio MCP serve
 
 ## Installation and distribution
 
-Native Pi remains unchanged: `pi install npm:pi-browser-use`. It loads `dist/index.js`,
+Install the native Pi adapter from the built checkout with `pi install .`. It loads `dist/index.js`,
 uses Pi's trusted settings, and retains `~/.pi/browser-profile` and `~/.pi/browser-artifacts`.
 Do not enable both adapters in the same Pi session; that would register duplicate tools.
 
@@ -17,9 +17,9 @@ be installed; a source-only Git clone is not a ready-to-run plugin.
 For example, from an empty directory:
 
 ```sh
-npm install --omit=dev pi-browser-use
+npm install --omit=dev /path/to/browser-use-package.tgz
 # Select this directory in the client's local-plugin loader:
-# <absolute-install-directory>/node_modules/pi-browser-use
+# <absolute-install-directory>/node_modules/browser-use
 ```
 
 `typebox` is a peer dependency, so let the package manager install peers (the npm,
@@ -41,7 +41,7 @@ cannot run this local browser server.
 
 ## Configuration and private state
 
-The manifest passes the client's `${PLUGIN_DATA}` as `PI_BROWSER_USE_DATA_DIR`.
+The manifest passes the client's `${PLUGIN_DATA}` as `BROWSER_USE_DATA_DIR`.
 The server reads only `<data>/config.json` (a direct `BrowserUseConfig` object):
 
 ```json
@@ -62,7 +62,7 @@ The data layout is:
 ```text
 PLUGIN_DATA/
   config.json
-  browser-profile/           # named pi-browser-use identity, cookies and site sessions
+  browser-profile/           # General profile, cookies and site sessions
   browser-profile.*          # existing lock, metadata, preferences, ownership/advert files
   artifacts/                # default screenshot and HTML destination
 ```
@@ -72,9 +72,9 @@ The plugin root can be read-only after dependencies and build output are install
 paths rather than assume `~/.pi`. Each client's plugin data is separate by default:
 signing into one client does not authenticate another client's browser.
 
-For standalone MCP, set `PI_BROWSER_USE_DATA_DIR` explicitly. Without it the server
-uses `PLUGIN_DATA`, then `~/.local/share/pi-browser-use` (never Pi's data directory).
-`PI_BROWSER_USE_CONFIG` optionally selects a different **absolute** configuration
+For standalone MCP, set `BROWSER_USE_DATA_DIR` explicitly. Without it the server
+uses `PLUGIN_DATA`, then `~/.local/share/browser-use`. Existing data directories and legacy `PI_BROWSER_USE_*` overrides remain supported.
+`BROWSER_USE_CONFIG` optionally selects a different **absolute** configuration
 file; an explicitly selected missing file is an error.
 
 The existing launch, category, URL restriction, network-redaction, and bridge options

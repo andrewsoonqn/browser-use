@@ -101,7 +101,7 @@ describe('PersistentSession', () => {
 })
 
 describe('ExistingSession', () => {
-  it('names the collapsed pi-browser-use group in status', async () => {
+  it('names the collapsed browser-use group in status', async () => {
     const session = new ExistingSession(createMemoryTransport())
     const status = await session.getStatus()
     assert.equal(status.mode, 'existing')

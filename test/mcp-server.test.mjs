@@ -213,6 +213,7 @@ it('Agent Plugins manifests, release metadata and all skills follow the portable
   const plugin = read('plugin.json')
   const mcp = read('mcp.json')
   assert.equal(plugin.$schema, 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json')
+  assert.equal(pkg.name, 'browser-use')
   assert.equal(plugin.name, pkg.name)
   assert.equal(plugin.version, pkg.version)
   const allowed = new Set([
@@ -235,7 +236,7 @@ it('Agent Plugins manifests, release metadata and all skills follow the portable
     command: 'node',
     args: ['${PLUGIN_ROOT}/dist/mcp-server.js'],
     cwd: '${PLUGIN_ROOT}',
-    env: { PI_BROWSER_USE_DATA_DIR: '${PLUGIN_DATA}' },
+    env: { BROWSER_USE_DATA_DIR: '${PLUGIN_DATA}' },
   })
   assert.ok(pkg.files.includes('plugin.json') && pkg.files.includes('mcp.json'))
   assert.deepEqual(pkg.pi.extensions, ['./dist/index.js'])

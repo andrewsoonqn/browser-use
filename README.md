@@ -1,4 +1,4 @@
-# pi-browser-use
+# Browser Use
 
 Native Pi extension **and Agent Plugins 1.0 / standalone MCP server**, sharing the same
 curated browser runtime. See [portable installation and configuration](docs/agent-plugins.md).
@@ -7,10 +7,10 @@ Opinionated browser-use for the [Pi coding agent](https://pi.dev), powered by [`
 
 ## Why this exists
 
-- **Persistent Pi browser by default** — self-launched headless Chrome on `~/.pi/browser-profile` (log in once via `browser_setup`); MCP attaches over an ephemeral loopback port. No window, no focus steal, no consent popups.
+- **Persistent managed browser by default** — self-launched headless Chrome on `~/.pi/browser-profile` (log in once via `browser_setup`); MCP attaches over an ephemeral loopback port. No window, no focus steal, no consent popups.
 - **Fresh clean room on request** — `mode: fresh` for anonymous checks; nothing persists.
 - **Concurrent agent sessions** — simultaneous Pi sessions share the one persistent Chrome owner and keep page ownership separate instead of competing for the profile lock.
-- **Existing-Chrome escape hatch** — `mode: existing` brokers background tabs into the collapsed `pi-browser-use` group via the bundled extension (`extension/`).
+- **Existing-Chrome escape hatch** — `mode: existing` brokers background tabs into the collapsed `browser-use` group via the bundled extension (`extension/`).
 - **CLI-first policy bundled** — `skills/browser-policy` tells agents to prefer `gh` / `wrangler` / APIs and web fetching before driving the browser.
 - **Safer proxying** — `browser_`-prefixed tools, noisy/privileged tools excluded, sensitive network headers redacted, background/focus-safe page defaults.
 
@@ -19,18 +19,18 @@ Not affiliated with `@amaster.ai/pi-browser-use` or `@narumitw/pi-chrome-devtool
 ## Install
 
 ```bash
-pi install npm:pi-browser-use
+pi install .
 ```
 
 Requires Node.js `>=24` and Chrome or Chromium stable or newer.
 
 ## Configure
 
-Settings key is `pi-browser-use` in `~/.pi/agent/settings.json` (user) or `.pi/settings.json` (trusted project, wins):
+Settings key is `browser-use` in `~/.pi/agent/settings.json` (user) or `.pi/settings.json` (trusted project, wins):
 
 ```json
 {
-  "pi-browser-use": {
+  "browser-use": {
     "mode": "persistent",
     "headed": false,
     "visionModel": { "provider": "openai", "model": "gpt-4o" }
@@ -54,7 +54,7 @@ Per-project identity composes: user settings set the default, trusted project se
 
 ```jsonc
 // ~/Developer/work/.pi/settings.json
-{ "pi-browser-use": { "mode": "persistent", "userDataDir": "~/.pi/browser-profile-work" } }
+{ "browser-use": { "mode": "persistent", "userDataDir": "~/.pi/browser-profile-work" } }
 ```
 
 <details>
@@ -90,7 +90,7 @@ First-class `chromeArgs` only apply when `chrome-devtools-mcp` launches Chrome i
 
 Hosts where `process.execPath` is not a directly executable Node runtime can set `PI_BROWSER_USE_NODE` to the Node command used for the MCP subprocess.
 
-Persistent mode self-launches Pi-owned Chrome and attaches MCP via `browserUrl`. Set `PI_BROWSER_USE_LEGACY_PERSISTENT=1` to restore the pre-Phase-2 behavior (MCP launches Chrome itself).
+Persistent mode self-launches managed Chrome and attaches MCP via `browserUrl`. Set `PI_BROWSER_USE_LEGACY_PERSISTENT=1` to restore the pre-Phase-2 behavior (MCP launches Chrome itself).
 
 ## Tools
 
@@ -115,7 +115,7 @@ browser_save_artifact({ "pageId": 1, "kind": "screenshot", "annotate": true })
 
 ### `browser_switch_mode`
 
-Switch backends without restarting: `fresh` (isolated clean room), `persistent` (Pi-owned Chrome on the saved profile with your logins), or `existing` (attach to your running Chrome). Fresh and persistent default to headless — pass `headed: true` to watch. Tabs do not transfer; call `browser_list_pages` after switching. Prefer fresh; escalate to persistent only on login walls. `rememberSite: true` pins the last-visited site's visibility (headless vs headed-background) for next time.
+Switch backends without restarting: `fresh` (isolated clean room), `persistent` (managed Chrome on the saved profile with your logins), or `existing` (attach to your running Chrome). Fresh and persistent default to headless — pass `headed: true` to watch. Tabs do not transfer; call `browser_list_pages` after switching. Prefer fresh; escalate to persistent only on login walls. `rememberSite: true` pins the last-visited site's visibility (headless vs headed-background) for next time.
 
 ### `browser_setup`
 
@@ -131,11 +131,11 @@ Reauthenticate the persistent profile: shuts headless Chrome down cleanly, opens
 
 ### `browser_open_background_tab`
 
-Existing mode only: opens a URL as an inactive tab in the collapsed `pi-browser-use` group via the Pi extension (see `extension/`). Fails clearly when the extension bridge is unavailable — never a foreground tab.
+Existing mode only: opens a URL as an inactive tab in the collapsed `browser-use` group via the Browser Use extension (see `extension/`). Fails clearly when the extension bridge is unavailable — never a foreground tab.
 
 ### `browser_doctor`
 
-Self-diagnostics: effective mode, backend ownership (Pi-owned vs MCP-launched vs attached), profile health, tab-bridge URL, and upstream tool availability. Run it first when browser tools misbehave — it touches no pages.
+Self-diagnostics: effective mode, backend ownership (managed vs MCP-launched vs attached), profile health, tab-bridge URL, and upstream tool availability. Run it first when browser tools misbehave — it touches no pages.
 
 ### `browser_analyze_screenshot`
 
@@ -143,7 +143,7 @@ Vision analysis for canvas/WebGL scenes and coordinate clicks the accessibility 
 
 ```json
 {
-  "pi-browser-use": {
+  "browser-use": {
     "visionModel": { "provider": "openai", "model": "gpt-4o" }
   }
 }
@@ -155,7 +155,7 @@ Call `browser_list_pages` first, then pass its numeric `pageId` to page-scoped t
 
 ## Browser profile
 
-The persistent browser lives in a Chrome profile directory named `pi-browser-use` inside `~/.pi/browser-profile` (one-time automatic migration from legacy `Default`/`Profile 1` layouts while Chrome is stopped), so Pi's cookies and logins are always distinguishable on disk from anything else.
+New profiles use the Chrome display name `General` and directory `general`. Existing profiles retain their directory and saved sessions. Custom display names are preserved.
 
 On startup the default persistent profile is checked for accessibility. A root-owned or unreadable default (typically from running under `sudo`) is moved aside to `~/.pi/browser-profile.inaccessible-<timestamp>` so Chrome starts fresh instead of showing a preferences dialog. An explicit custom `userDataDir` in the same state fails fast with an ownership remediation hint. Never run the agent (or anything launching this browser) via `sudo`.
 

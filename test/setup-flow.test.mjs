@@ -35,7 +35,7 @@ describe('runBootstrap', () => {
       { onSetupNeeded: (message) => seen.push(message) }
     )
     assert.equal(code, 0)
-    assert.ok(seen.some((m) => typeof m === 'string' && m.includes('Set up Pi Browser')))
+    assert.ok(seen.some((m) => typeof m === 'string' && m.includes('Set up Browser Use')))
     assert.equal(seen[1].userDataDir, dir)
     assert.equal(loadPersistentMetadata(dir).initialized, true)
   })

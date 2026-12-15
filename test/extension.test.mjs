@@ -13,8 +13,8 @@ describe('existing-mode tab broker extension', () => {
     assert.ok(manifest.permissions.includes('tabGroups'), 'needs tabGroups permission')
   })
 
-  it('targets the exact pi-browser-use group title', () => {
-    assert.match(background, /PI_GROUP_TITLE = 'pi-browser-use'/)
+  it('targets the exact browser-use group title', () => {
+    assert.match(background, /PI_GROUP_TITLE = 'browser-use'/)
     assert.ok(!background.includes('pi_browser_use'))
   })
 

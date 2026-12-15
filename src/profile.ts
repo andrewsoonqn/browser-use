@@ -32,7 +32,7 @@ function isUnusableDir(path: string): boolean {
  * preferences" dialog on every launch. An explicit custom userDataDir in the
  * same state fails fast with a remediation hint instead of silently
  * discarding the user's data. Persistent launches additionally pin the named
- * `pi-browser-use` profile (one-time legacy migration, refuses while an
+ * `browser-use` profile (one-time legacy migration, refuses while an
  * external Chrome holds the root).
  */
 export function prepareBrowserProfile(config: BrowserUseConfig): void {
@@ -50,7 +50,7 @@ export function prepareBrowserProfile(config: BrowserUseConfig): void {
   } else if (isUnusableDir(dir)) {
     const aside = join(dirname(DEFAULT_PROFILE_DIR), `browser-profile.inaccessible-${Date.now()}`)
     console.error(
-      `[pi-browser-use] default browser profile is inaccessible; moving it aside to ${aside} and starting fresh.`
+      `[browser-use] default browser profile is inaccessible; moving it aside to ${aside} and starting fresh.`
     )
     try {
       renameSync(dir, aside)

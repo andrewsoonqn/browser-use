@@ -214,7 +214,7 @@ export async function handleAnalyzeScreenshot(
       message.includes('permission')
     if (!unavailable) {
       console.error(
-        `[pi-browser-use] visual analysis failed (${error instanceof Error ? error.name : 'UnknownError'})`
+        `[browser-use] visual analysis failed (${error instanceof Error ? error.name : 'UnknownError'})`
       )
     }
     return {

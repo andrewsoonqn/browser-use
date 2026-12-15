@@ -160,7 +160,7 @@ export class DevToolsClient {
     transport.stderr?.on('data', (chunk: unknown) => {
       stderr = `${stderr}${String(chunk)}`.slice(-MCP_STDERR_LIMIT)
     })
-    const client = new Client({ name: 'pi-browser-use', version: '0.1.0' }, { capabilities: {} })
+    const client = new Client({ name: 'browser-use', version: '0.1.0' }, { capabilities: {} })
     this.client = client
     // MCP transport implements callback properties, not EventTarget.
     // oxlint-disable-next-line unicorn/prefer-add-event-listener
@@ -168,7 +168,7 @@ export class DevToolsClient {
       if (generation !== this.generation) return
       transportErrorCode = safeSystemErrorCode(error.code)
       console.error(
-        `[pi-browser-use] chrome-devtools-mcp transport error (${transportErrorCode ?? error.name})`
+        `[browser-use] chrome-devtools-mcp transport error (${transportErrorCode ?? error.name})`
       )
       void this.disconnectUnhealthyClient(generation)
     }
@@ -201,7 +201,7 @@ export class DevToolsClient {
           ? safeSystemErrorCode((error as Error & { code?: unknown }).code)
           : undefined
       const diagnostic = summarizeFailure(stderr, errorName, transportErrorCode ?? errorCode)
-      console.error(`[pi-browser-use] browser connection failed: ${diagnostic}`)
+      console.error(`[browser-use] browser connection failed: ${diagnostic}`)
       // Raw upstream causes can contain credentials; retain only the sanitized diagnostic.
       // oxlint-disable-next-line preserve-caught-error
       throw new Error(`Browser connection failed. ${diagnostic}`)
@@ -223,7 +223,7 @@ export class DevToolsClient {
     try {
       await failedClient.close()
     } catch {
-      console.error('[pi-browser-use] failed to close unhealthy MCP client')
+      console.error('[browser-use] failed to close unhealthy MCP client')
     }
   }
 
@@ -288,7 +288,7 @@ export class DevToolsClient {
         throw new Error('Browser connection lost; retry the tool.')
       }
       const errorName = error instanceof Error ? error.name : 'UnknownError'
-      console.error(`[pi-browser-use] upstream tool call failed (${errorName})`)
+      console.error(`[browser-use] upstream tool call failed (${errorName})`)
       // Existing mode fails most often on the consent gate: say so plainly.
       if (this.config.sessionMode === 'existing') {
         // oxlint-disable-next-line preserve-caught-error -- upstream causes may contain secrets

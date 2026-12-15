@@ -67,7 +67,7 @@ export async function diagnose(
 export function formatDoctorReport(report: DoctorReport, home: string = homedir()): string {
   const backendLine =
     report.backend === 'pi-owned'
-      ? 'Chrome: Pi-owned process for this session (self-launched profile, MCP attached).'
+      ? 'Chrome: browser-use managed process for this session (self-launched profile, MCP attached).'
       : report.backend === 'shared'
         ? 'Chrome: shared peer backend (owned by another live session; this session borrows pages only).'
         : report.launchesChrome

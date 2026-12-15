@@ -10,7 +10,7 @@
  * - Persistent: Pi-owned profile with headless-first automation and a
  *   headed-background fallback per origin (spec 2, 4, 7, 8, 24).
  * - Existing: the user's own Chrome via autoConnect; Pi tabs are brokered by
- *   the Pi extension into the collapsed `pi-browser-use` group (spec 13-20).
+ *   the Pi extension into the collapsed `browser-use` group (spec 13-20).
  *
  * This module holds the state machines, capability resolution, and fallback
  * hierarchies. Process launching (chrome-launcher), locking (profile-lock),
@@ -264,8 +264,8 @@ export class PersistentSession extends BaseSession {
 
 /**
  * Existing: the user's browser identity via autoConnect (spec 13).
- * All Pi-created tabs must go through the extension broker into the
- * collapsed `pi-browser-use` group — never raw foreground tabs.
+ * All agent-created tabs must go through the extension broker into the
+ * collapsed `browser-use` group without opening foreground tabs.
  */
 export class ExistingSession extends BaseSession {
   constructor(transport: SessionTransport) {
@@ -277,7 +277,7 @@ export class ExistingSession extends BaseSession {
       mode: 'existing',
       state: 'Using your existing Chrome',
       profile: 'Your browser',
-      execution: `Background tabs in “${PI_GROUP_TITLE}”`,
+      execution: `Background tabs in "${PI_GROUP_TITLE}"`,
     }
   }
 }
@@ -329,7 +329,7 @@ export function assertExistingBrokerAvailable(available: boolean): void {
   if (!available) {
     throw new Error(
       `Existing-mode tab broker unavailable: refusing to open unmanaged tabs. ` +
-        `Install the Pi extension so tabs land in the collapsed “${PI_GROUP_TITLE}” group.`
+        `Install the Browser Use extension so tabs land in the collapsed "${PI_GROUP_TITLE}" group.`
     )
   }
 }

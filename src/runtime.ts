@@ -801,7 +801,7 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
       name: `${TOOL_PREFIX}switch_mode`,
       label: `${TOOL_PREFIX}switch_mode`,
       description:
-        'Switch the browser backend without restarting: "persistent" is the plugin\'s own browser (saved profile with your logins, default), "fresh" is an isolated clean room for anonymous checks, "existing" attaches to your running Chrome (tabs go to the collapsed pi-browser-use group via browser_open_background_tab, consent popup each session). Fresh and persistent default to headless; pass headed true to watch. Tabs do not transfer; call browser_list_pages after switching. Prefer persistent; drop to fresh for clean-room checks.',
+        'Switch the browser backend without restarting: "persistent" is the plugin\'s own browser (saved profile with your logins, default), "fresh" is an isolated clean room for anonymous checks, "existing" attaches to your running Chrome (tabs go to the collapsed browser-use group via browser_open_background_tab, consent popup each session). Fresh and persistent default to headless; pass headed true to watch. Tabs do not transfer; call browser_list_pages after switching. Prefer persistent; drop to fresh for clean-room checks.',
       parameters: Type.Object({
         mode: Type.Union([
           Type.Literal('fresh'),
@@ -844,7 +844,7 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
               : 'your running Chrome'
         const extra =
           mode === 'existing'
-            ? ' Open agent tabs with browser_open_background_tab so they land in the collapsed pi-browser-use group.'
+            ? ' Open agent tabs with browser_open_background_tab so they land in the collapsed browser-use group.'
             : ''
         void next
         return {
@@ -938,7 +938,7 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
           }
         } else if (mode === 'existing') {
           lines.push('Profile: Your browser')
-          lines.push('Execution: Background tabs in the collapsed pi-browser-use group')
+          lines.push('Execution: Background tabs in the collapsed browser-use group')
           lines.push(`Tab bridge: ${bridge ? bridge.baseUrl() : 'not running'}`)
         } else {
           lines.push('Profile: Externally attached browser')
@@ -962,7 +962,7 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
         variant: Type.Optional(
           Type.Union([Type.Literal('instrumented'), Type.Literal('plain')], {
             description:
-              'Headed variant: instrumented (Pi navigates first) or plain (maximum compatibility).',
+              'Headed variant: instrumented (opens and checks the verification page) or plain (maximum compatibility).',
           })
         ),
       }),
@@ -1025,7 +1025,7 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
       name: `${TOOL_PREFIX}open_background_tab`,
       label: `${TOOL_PREFIX}open_background_tab`,
       description:
-        'Existing mode only: open a URL as an inactive tab in the collapsed pi-browser-use group via the bundled Chrome extension — never a foreground tab. Fails clearly when the extension bridge is unavailable.',
+        'Existing mode only: open a URL as an inactive tab in the collapsed browser-use group via the bundled Chrome extension. It never opens a foreground tab. Fails clearly when the extension bridge is unavailable.',
       parameters: Type.Object({
         url: Type.String({ description: 'URL to open in a background agent tab.' }),
         timeoutMs: Type.Optional(
@@ -1082,7 +1082,7 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
           content: [
             {
               type: 'text',
-              text: `Opened ${params.url} as an inactive tab in the collapsed pi-browser-use group.${selectHint}`,
+              text: `Opened ${params.url} as an inactive tab in the collapsed browser-use group.${selectHint}`,
             },
           ],
         }

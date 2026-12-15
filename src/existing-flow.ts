@@ -50,7 +50,7 @@ export function checkExistingCloseAllowed(
     ok: false,
     reason:
       `Refusing to close page ${pageId} (${target.title ?? url ?? 'unknown tab'}): ` +
-      `Pi did not open it, and closing unrelated user tabs is forbidden. ` +
+      `Browser Use did not open it, and closing unrelated user tabs is forbidden. ` +
       `Pass force:true only if the user explicitly asked for this exact tab.`,
   }
 }
@@ -154,7 +154,7 @@ export async function openExistingPage(
     completion = await wait(token, { timeoutMs: options?.timeoutMs, signal: options?.signal })
   } catch (error) {
     throw new Error(
-      `Pi extension did not open the tab (token ${token}). ` +
+      `Browser Use extension did not open the tab (token ${token}). ` +
         `Is the extension installed and polling the tab bridge? (${error instanceof Error ? error.message : String(error)})`,
       { cause: error }
     )

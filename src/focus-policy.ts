@@ -1,12 +1,12 @@
 /**
  * MCP navigation focus policy (spec section 9, layer 1 + section 20).
  *
- * Every Pi-created MCP page defaults to background; every page selection
+ * Every agent-created MCP page defaults to background; every page selection
  * defaults to no foreground activation. Foreground is reserved for explicit
  * user requests ("show me what Pi is doing") and authentication handoffs.
  */
 
-export const PI_GROUP_TITLE = 'pi-browser-use'
+export const PI_GROUP_TITLE = 'browser-use'
 
 export interface NewPageParams {
   url?: string

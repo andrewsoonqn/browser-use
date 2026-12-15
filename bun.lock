@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "pi-browser-use",
+      "name": "browser-use",
       "dependencies": {
         "@modelcontextprotocol/sdk": "^1.32.1",
         "chrome-devtools-mcp": "1.13.0",

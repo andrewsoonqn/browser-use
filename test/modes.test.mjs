@@ -53,7 +53,7 @@ describe('resolveModeTarget', () => {
 
   it('persistent launches pin the named Pi profile for MCP-launched Chrome', () => {
     const args = configToArgs({ sessionMode: 'persistent', userDataDir: '/tmp/mine' })
-    assert.ok(args.includes('--chrome-arg=--profile-directory=pi-browser-use'))
+    assert.ok(args.includes('--chrome-arg=--profile-directory=general'))
   })
 
   it('attach and fresh configs never carry the profile-directory flag', () => {

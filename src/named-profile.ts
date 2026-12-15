@@ -1,35 +1,18 @@
-/**
- * Named Pi Chrome profile (spec: Pi's browser identity).
- *
- * Pi's persistent data lives in a dedicated user-data-dir root
- * (~/.pi/browser-profile), but Chrome's human-visible profile inside it was
- * whatever Chrome picked ("Default", "Profile 1", ...). This module pins it
- * to a stable directory named exactly `pi-browser-use`, launched via
- * `--profile-directory`:
- *
- * ```text
- * ~/.pi/browser-profile/          <- user-data-dir root (locks, metadata)
- *   pi-browser-use/               <- the named profile (cookies, logins)
- *     Cookies, Preferences, ...
- * ```
- *
- * Legacy/singleton layouts ("Default", "Profile 1") are migrated once with a
- * plain directory rename while Chrome is stopped and the profile lock is
- * held — same files, same machine, so Keychain-bound secrets keep working.
- * Chrome is always launched with the explicit flag afterwards, so a stale
- * `last_used` pointer can never resurrect the old directory.
- */
-
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-export const PI_PROFILE_NAME = 'pi-browser-use'
+export const PROFILE_NAME = 'general'
+
+// Keep existing sessions accessible to older clients using the same profile.
+export function profileDirectory(root: string): string {
+  return existsSync(join(root, 'pi-browser-use')) ? 'pi-browser-use' : PROFILE_NAME
+}
 
 /** Human-visible name in Chrome's profile menu/picker. */
-export const PI_PROFILE_DISPLAY_NAME = 'Pi Browser'
+export const PROFILE_DISPLAY_NAME = 'General'
 
 /** Generic Chrome-assigned names worth replacing with ours. */
-const GENERIC_PROFILE_NAMES = [/^person \d+$/i, /^your chrome$/i, /^default$/i]
+const GENERIC_PROFILE_NAMES = [/^Pi Browser$/i, /^person \d+$/i, /^your chrome$/i, /^default$/i]
 
 function isGenericName(name: unknown): boolean {
   if (typeof name !== 'string' || name.trim().length === 0) return true
@@ -53,13 +36,13 @@ export function seedDisplayName(profileDir: string): boolean {
     const prefs = JSON.parse(raw) as { profile?: Record<string, unknown> }
     const current = (prefs.profile ?? {}).name
     if (!isGenericName(current)) return false
-    prefs.profile = { ...prefs.profile, name: PI_PROFILE_DISPLAY_NAME }
+    prefs.profile = { ...prefs.profile, name: PROFILE_DISPLAY_NAME }
     writeFileSync(path, JSON.stringify(prefs))
     return true
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return false
     try {
-      writeFileSync(path, JSON.stringify({ profile: { name: PI_PROFILE_DISPLAY_NAME } }))
+      writeFileSync(path, JSON.stringify({ profile: { name: PROFILE_DISPLAY_NAME } }))
       return true
     } catch {
       return false
@@ -109,34 +92,35 @@ export interface NamedProfile {
 }
 
 /**
- * Ensure `<root>/pi-browser-use` is the live profile. Migrates the current
+ * Ensure the managed directory is the live profile. Migrates the current
  * legacy directory (last_used, else Default, else Profile 1) exactly once.
  * The caller must hold the profile lock and Chrome must be stopped.
  */
 export function ensureNamedProfile(root: string): NamedProfile {
-  const target = join(root, PI_PROFILE_NAME)
+  const name = profileDirectory(root)
+  const target = join(root, name)
   if (existsSync(target)) {
     seedDisplayName(target)
-    return { root, name: PI_PROFILE_NAME, migratedFrom: null }
+    return { root, name, migratedFrom: null }
   }
 
   const candidates = [readLastUsed(root), 'Default', 'Profile 1'].filter(
-    (name): name is string => typeof name === 'string'
+    (candidate): candidate is string => typeof candidate === 'string'
   )
-  const source = candidates.find((name) => existsSync(join(root, name)))
+  const source = candidates.find((candidate) => existsSync(join(root, candidate)))
 
   if (!source) {
-    // Fresh root: seed the name now so Chrome is born Pi-branded.
+    // Fresh root: seed the name now before Chrome starts.
     seedDisplayName(target)
-    return { root, name: PI_PROFILE_NAME, migratedFrom: null }
+    return { root, name, migratedFrom: null }
   }
   if (isChromeRunningOn(root)) {
     throw new Error(
-      `Chrome is running on ${root}: refusing to migrate ${source} to ${PI_PROFILE_NAME} while the profile is live.`
+      `Chrome is running on ${root}: refusing to migrate ${source} to ${name} while the profile is live.`
     )
   }
   renameSync(join(root, source), target)
-  writeLastUsed(root, PI_PROFILE_NAME)
+  writeLastUsed(root, name)
   seedDisplayName(target)
-  return { root, name: PI_PROFILE_NAME, migratedFrom: source }
+  return { root, name, migratedFrom: source }
 }

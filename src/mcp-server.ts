@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -64,18 +64,22 @@ const validateConfig = validator.getValidator<BrowserUseConfig>({
 
 /** Only explicit host configuration is read; never .pi files or project settings. */
 export function loadPortableOptions(env: NodeJS.ProcessEnv = process.env): BrowserRuntimeOptions {
+  const legacyDir = join(homedir(), '.local', 'share', 'pi-browser-use')
   const dataDir =
+    env.BROWSER_USE_DATA_DIR ??
     env.PI_BROWSER_USE_DATA_DIR ??
     env.PLUGIN_DATA ??
-    join(homedir(), '.local', 'share', 'pi-browser-use')
+    (existsSync(legacyDir) ? legacyDir : join(homedir(), '.local', 'share', 'browser-use'))
   if (!isAbsolute(dataDir)) throw new Error('Browser plugin data directory must be absolute.')
-  const configFile = env.PI_BROWSER_USE_CONFIG ?? join(dataDir, 'config.json')
-  if (!isAbsolute(configFile)) throw new Error('PI_BROWSER_USE_CONFIG must be an absolute path.')
+  const explicitConfig = env.BROWSER_USE_CONFIG ?? env.PI_BROWSER_USE_CONFIG
+  const configFile = explicitConfig ?? join(dataDir, 'config.json')
+  if (!isAbsolute(configFile))
+    throw new Error('Browser configuration path must be an absolute path.')
   let raw: string | undefined
   try {
     raw = readFileSync(configFile, 'utf8')
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || env.PI_BROWSER_USE_CONFIG) throw error
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || explicitConfig) throw error
   }
   let parsed: unknown = {}
   if (raw !== undefined) {
@@ -89,7 +93,7 @@ export function loadPortableOptions(env: NodeJS.ProcessEnv = process.env): Brows
   const checked = validateConfig(parsed)
   if (!checked.valid) {
     throw new Error(
-      'Invalid browser plugin config.json. Use documented BrowserUseConfig fields; visionModel is Pi-only.'
+      'Invalid browser plugin config.json. Use documented BrowserUseConfig fields; visionModel is unavailable in standalone mode.'
     )
   }
   const config = checked.data
@@ -122,7 +126,7 @@ function packageVersion(): string {
 
 function reportFailure(error: unknown): void {
   console.error(
-    `[pi-browser-use] MCP lifecycle failed (${error instanceof Error ? error.name : 'UnknownError'}).`
+    `[browser-use] MCP lifecycle failed (${error instanceof Error ? error.name : 'UnknownError'}).`
   )
 }
 
@@ -135,7 +139,7 @@ export function createBrowserMcpServer(
 ) {
   const runtime = options.runtime ?? createBrowserRuntime(loadPortableOptions(options.env))
   const server = new Server(
-    { name: 'pi-browser-use', version: packageVersion() },
+    { name: 'browser-use', version: packageVersion() },
     { capabilities: { tools: {} } }
   )
   const validators = new Map<string, JsonSchemaValidator<Record<string, unknown>>>()
@@ -239,7 +243,7 @@ if (
 ) {
   if (process.argv.includes('--help')) {
     console.error(
-      'pi-browser-use MCP server (stdio). Configure ${PLUGIN_DATA}/config.json or PI_BROWSER_USE_CONFIG. No Pi installation is required.'
+      'browser-use MCP server (stdio). Configure ${PLUGIN_DATA}/config.json or BROWSER_USE_CONFIG.'
     )
   } else if (process.argv.length > 2) {
     console.error('Unknown argument. Use --help; browser configuration belongs in config.json.')
@@ -247,7 +251,7 @@ if (
   } else {
     runStdio().catch((error) => {
       console.error(
-        `[pi-browser-use] ${error instanceof Error ? error.message : 'MCP server failed.'}`
+        `[browser-use] ${error instanceof Error ? error.message : 'MCP server failed.'}`
       )
       process.exitCode = 1
     })

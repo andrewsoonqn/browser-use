@@ -20,7 +20,7 @@
  */
 
 import { launchSetupBrowser } from './chrome-launcher.js'
-import { ensureNamedProfile, PI_PROFILE_NAME } from './named-profile.js'
+import { ensureNamedProfile, profileDirectory } from './named-profile.js'
 import type { PersistentBackend } from './persistent-backend.js'
 import { markBootstrapped } from './persistent-store.js'
 import { DEFAULT_PROFILE_DIR } from './config.js'
@@ -37,10 +37,10 @@ export interface SetupFlowEvents {
 }
 
 export const SETUP_INSTRUCTIONS = [
-  'Set up Pi Browser',
+  'Set up Browser Use',
   '',
-  'Sign into Google and any websites you want Pi to use.',
-  "When you're finished, close the Pi Browser window.",
+  'Sign into Google and any websites you want to use with this profile.',
+  "When you're finished, close the setup window.",
 ].join('\n')
 
 export function verificationUrl(value?: string): string {
@@ -108,11 +108,11 @@ export async function runBootstrap(
   const profileDir = options.profileDir ?? DEFAULT_PROFILE_DIR
   events?.onSetupNeeded?.(SETUP_INSTRUCTIONS)
   // Same named identity automation uses: sign in here, automate there.
-  ensureNamedProfile(profileDir)
+  const profile = ensureNamedProfile(profileDir)
   const launch = options.launch ?? launchSetupBrowser
   const code = await launch({
     userDataDir: profileDir,
-    profileDirectory: PI_PROFILE_NAME,
+    profileDirectory: profile.name,
     executablePath: options.executablePath,
     chromeArgs: options.chromeArgs,
     signal: options.signal,
@@ -141,7 +141,7 @@ export async function runPlainReauth(options: {
   )
   const code = await launch({
     userDataDir: options.profileDir,
-    profileDirectory: PI_PROFILE_NAME,
+    profileDirectory: profileDirectory(options.profileDir),
     url,
     executablePath: options.executablePath,
     chromeArgs: options.chromeArgs,

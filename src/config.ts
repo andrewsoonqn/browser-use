@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { PI_PROFILE_NAME } from './named-profile.js'
+import { profileDirectory } from './named-profile.js'
 
 export const DEFAULT_PROFILE_DIR = join(homedir(), '.pi', 'browser-profile')
 
@@ -15,7 +15,7 @@ export interface VisionModelConfig {
 /** Simple mode selector. Takes precedence over sessionMode/headless when set. */
 export type BrowserModeOption = 'fresh' | 'persistent' | 'existing'
 
-/** Configuration for the chrome-devtools-mcp subprocess. Same settings key as before: "pi-browser-use". */
+/** Configuration for the chrome-devtools-mcp subprocess. Settings key: "browser-use". */
 export interface BrowserUseConfig {
   /**
    * Simple facade: fresh (isolated clean room), persistent (saved profile
@@ -257,7 +257,9 @@ export function configToArgs(config: BrowserUseConfig): string[] {
     !resolved.autoConnect
   ) {
     // MCP-launched persistent Chrome must use the same named Pi profile.
-    args.push(`--chrome-arg=--profile-directory=${PI_PROFILE_NAME}`)
+    args.push(
+      `--chrome-arg=--profile-directory=${profileDirectory(resolved.userDataDir ?? DEFAULT_PROFILE_DIR)}`
+    )
   }
   if (resolved.extraArgs) args.push(...resolved.extraArgs)
   return args
