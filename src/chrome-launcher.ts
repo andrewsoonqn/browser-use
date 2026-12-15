@@ -17,9 +17,10 @@
  * so it looks like an ordinary manually launched browser.
  */
 
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { once } from 'node:events'
+import { execFileSync, spawn } from 'node:child_process'
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { EventEmitter, once } from 'node:events'
 import { createServer } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -293,14 +294,80 @@ async function closeBrowserOverCdp(
   })
 }
 
+// Launch Services owns a hidden app, so Node cannot wait on it as a child.
+// Retain its actual PID for cancellation and observe exit without activating it.
+interface BrowserProcess extends EventEmitter {
+  readonly pid?: number
+  readonly exitCode: number | null
+  kill(signal: NodeJS.Signals): boolean
+}
+
+class HiddenChrome extends EventEmitter {
+  exitCode: number | null = null
+
+  constructor(readonly pid: number) {
+    super()
+    const monitor = setInterval(() => {
+      if (this.kill(0)) return
+      clearInterval(monitor)
+      // Launch Services cannot supply a child exit code.
+      this.exitCode = -1
+      this.emit('exit', null)
+    }, 250)
+  }
+
+  kill(signal: NodeJS.Signals | 0): boolean {
+    if (this.exitCode !== null) return false
+    try {
+      return process.kill(this.pid, signal)
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code !== 'ESRCH'
+    }
+  }
+}
+
+export const HIDDEN_LAUNCH_SCRIPT = `
+ObjC.import('AppKit')
+function run(argv) {
+  const bundle = $.NSURL.fileURLWithPath(argv[0])
+  const flags = $.NSWorkspaceLaunchWithoutActivation | $.NSWorkspaceLaunchAndHide | $.NSWorkspaceLaunchNewInstance
+  const config = $.NSMutableDictionary.alloc.init
+  config.setObjectForKey($(argv.slice(1)), $.NSWorkspaceLaunchConfigurationArguments)
+  const app = $.NSWorkspace.sharedWorkspace.launchApplicationAtURLOptionsConfigurationError(bundle, flags, config, Ref())
+  return app.processIdentifier
+}`
+
+function launchHiddenChrome(executable: string, args: string[]): BrowserProcess {
+  const bundle = executable.match(/^(.+\.app)\/Contents\/MacOS\/[^/]+$/)?.[1]
+  if (process.platform !== 'darwin' || !bundle) {
+    throw new Error(
+      'Cannot launch this browser without activation. Use headless mode or attach to an existing browser.'
+    )
+  }
+  let pid: number
+  try {
+    pid = Number(
+      execFileSync(
+        '/usr/bin/osascript',
+        ['-l', 'JavaScript', '-e', HIDDEN_LAUNCH_SCRIPT, bundle, ...args],
+        { encoding: 'utf8' }
+      )
+    )
+  } catch {
+    throw new Error('Could not launch hidden Chrome without activation.')
+  }
+  if (!Number.isSafeInteger(pid) || pid <= 1) throw new Error('Hidden Chrome launch failed.')
+  return new HiddenChrome(pid)
+}
+
 class OwnedChromeProcess implements ChromeProcess {
-  private readonly child: ChildProcess
+  private readonly child: BrowserProcess
   private readonly exitPromise: Promise<number | null>
   private exitedFlag = false
   private readonly webSocketDebuggerUrl: string
 
   constructor(
-    child: ChildProcess,
+    child: BrowserProcess,
     readonly port: number,
     readonly browserUrl: string,
     readonly userDataDir: string,
@@ -391,7 +458,7 @@ class OwnedChromeProcess implements ChromeProcess {
  * readiness window would only mask the real failure.
  */
 async function waitReadyWatchingExit(
-  child: ChildProcess,
+  child: BrowserProcess,
   port: number,
   timeoutMs: number | undefined,
   signal: AbortSignal | undefined
@@ -433,10 +500,13 @@ export async function launchChrome(options: ChromeLaunchOptions): Promise<Chrome
       userDataDir: options.userDataDir,
       profileDirectory: options.profileDirectory,
       port,
-      headless: options.headless,
+      headless: options.headless ?? true,
       chromeArgs: options.chromeArgs,
     })
-    const child = spawn(executable, args, { stdio: 'ignore', detached: false })
+    const child: BrowserProcess =
+      options.headless === false
+        ? launchHiddenChrome(executable, args)
+        : spawn(executable, args, { stdio: 'ignore', detached: false })
     await new Promise<void>((resolve, reject) => {
       child.on('error', reject)
       // Give spawn a tick to surface ENOENT-style failures before probing.
@@ -477,63 +547,16 @@ export async function launchChrome(options: ChromeLaunchOptions): Promise<Chrome
   throw lastError
 }
 
-/**
- * AppleScript that raises the exact Chrome process by pid. Unlike app-level
- * `activate` (which may front the user's daily windows instead), this targets
- * Pi-owned Chrome only. Foreground is reserved for explicit user-requested
- * views and auth handoffs — never automation.
- */
-export function buildFrontProcessScript(pid: number): string {
-  return [
-    'tell application "System Events"',
-    'repeat 20 times',
-    `if exists (first application process whose unix id is ${pid}) then`,
-    `set frontmost of (first application process whose unix id is ${pid}) to true`,
-    `if frontmost of (first application process whose unix id is ${pid}) then return`,
-    'end if',
-    'delay 0.1',
-    'end repeat',
-    'error "Chrome could not be brought forward"',
-
-    'end tell',
-  ].join('\n')
-}
-
-/** Best-effort fronting of Pi-owned Chrome (macOS only). Returns success. */
-export function frontProcessByPid(
-  pid: number | undefined,
-  runner?: (cmd: string, args: string[]) => void
-): boolean {
-  if (pid === undefined || process.platform !== 'darwin') return false
+// A non-child process disappearing is not evidence of a clean shutdown.
+// Chrome rewrites its profile exit marker when the user quits normally.
+function cleanProfileExit(file: string, previousWrite: number | undefined): boolean {
   try {
-    const run = runner ?? ((cmd: string, args: string[]) => void execFileSync(cmd, args))
-    run('osascript', ['-e', buildFrontProcessScript(pid)])
-    return true
+    if (statSync(file).mtimeMs === previousWrite) return false
+    const prefs = JSON.parse(readFileSync(file, 'utf8'))
+    return prefs.profile?.exit_type === 'Normal'
   } catch {
     return false
   }
-}
-
-/**
- * AppleScript that raises the Chrome window holding the marker URL.
- * Pure (testable): execution lives with the caller. Foreground is reserved
- * for explicit user-requested views and auth handoffs — never automation.
- */
-export function buildFocusWindowScript(markerUrl: string): string {
-  const needle = markerUrl.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
-  return [
-    'tell application "Google Chrome"',
-    'activate',
-    'repeat with w in every window',
-    'repeat with t in every tab of w',
-    `if (URL of t starts with "${needle}") then`,
-    'set index of w to 1',
-    'exit repeat',
-    'end if',
-    'end repeat',
-    'end repeat',
-    'end tell',
-  ].join('\n')
 }
 
 /**
@@ -543,7 +566,7 @@ export function buildFocusWindowScript(markerUrl: string): string {
  */
 export async function launchSetupBrowser(options: {
   url?: string
-  onFocusFailure?: () => void
+  launchHidden?: typeof launchHiddenChrome
   userDataDir: string
   profileDirectory?: string
   executablePath?: string
@@ -558,11 +581,10 @@ export async function launchSetupBrowser(options: {
     chromeArgs: options.chromeArgs,
   })
   if (options.url) args.push(options.url)
-  const child = spawn(executable, args, { stdio: 'ignore', detached: false })
+  const prefs = join(options.userDataDir, options.profileDirectory ?? 'Default', 'Preferences')
+  const previousWrite = statSync(prefs, { throwIfNoEntry: false })?.mtimeMs
+  const child = (options.launchHidden ?? launchHiddenChrome)(executable, args)
   const browser = new OwnedChromeProcess(child, 0, '', options.userDataDir)
-  if (options.url && process.platform === 'darwin' && !frontProcessByPid(child.pid)) {
-    options.onFocusFailure?.()
-  }
   return new Promise((resolve, reject) => {
     const cleanup = () => options.signal?.removeEventListener('abort', abort)
     const abort = () => {
@@ -584,6 +606,7 @@ export async function launchSetupBrowser(options: {
     child.once('exit', (code) => {
       cleanup()
       if (options.signal?.aborted) reject(options.signal.reason)
+      else if (code === null && cleanProfileExit(prefs, previousWrite)) resolve(0)
       else resolve(code)
     })
     options.signal?.addEventListener('abort', abort, { once: true })

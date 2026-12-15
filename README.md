@@ -46,7 +46,7 @@ Settings key is `browser-use` in `~/.pi/agent/settings.json` (user) or `.pi/sett
 | `fresh`                | Isolated clean room, thrown away each session                                |
 | `existing`             | Attach to your running Chrome — consent popup each session, avoid by default |
 
-`headed: true` shows the window (both modes default headless); `existing` is always headed. `visionModel` enables `browser_analyze_screenshot`; omit it and the tool stays unregistered.
+`headed: true` starts a hidden persistent window on macOS. Fresh mode stays headless; `existing` is always headed. `visionModel` enables `browser_analyze_screenshot`; omit it and the tool stays unregistered.
 
 All browser behavior plus the policy skill in one install; `.pi/settings.json` is purely for overrides.
 
@@ -115,11 +115,11 @@ browser_save_artifact({ "pageId": 1, "kind": "screenshot", "annotate": true })
 
 ### `browser_switch_mode`
 
-Switch backends without restarting: `fresh` (isolated clean room), `persistent` (managed Chrome on the saved profile with your logins), or `existing` (attach to your running Chrome). Fresh and persistent default to headless — pass `headed: true` to watch. Tabs do not transfer; call `browser_list_pages` after switching. Prefer fresh; escalate to persistent only on login walls. `rememberSite: true` pins the last-visited site's visibility (headless vs headed-background) for next time.
+Switch backends without restarting: `fresh` (isolated clean room), `persistent` (managed Chrome on the saved profile with your logins), or `existing` (attach to your running Chrome). Fresh stays headless. For persistent mode, `headed: true` requests a hidden window on macOS. Tabs do not transfer; call `browser_list_pages` after switching. Prefer fresh; escalate to persistent only on login walls. `rememberSite: true` pins the last-visited site's visibility (headless vs headed-background) for next time.
 
 ### `browser_setup`
 
-First-run setup for the persistent profile: opens a plain headed Chrome window (no automation attached) for a human to sign in, and completes when the window closes. If the profile is already initialized it says so and points at `browser_reauth` instead.
+First-run setup for the persistent profile: opens a hidden Chrome window (no automation attached) for a human to sign in, and completes when the window closes. If the profile is already initialized it says so and points at `browser_reauth` instead.
 
 ### `browser_status`
 
@@ -127,7 +127,7 @@ Plain-language status — profile readiness, execution mode, next step — witho
 
 ### `browser_reauth`
 
-Reauthenticate the persistent profile: shuts headless Chrome down cleanly, opens a headed window for the human to verify, then resumes headless. `variant: plain` opens a dependency-free window for providers that reject instrumented browsers.
+Reauthenticate the persistent profile: shuts headless Chrome down cleanly, opens a background verification tab. Switch to it manually, then resume headless mode after signing in. `variant: plain` opens a dependency-free window for providers that reject instrumented browsers.
 
 ### `browser_open_background_tab`
 
@@ -151,7 +151,7 @@ Vision analysis for canvas/WebGL scenes and coordinate clicks the accessibility 
 
 ## Page-scoped tools
 
-Call `browser_list_pages` first, then pass its numeric `pageId` to page-scoped tools. Click-family calls blocked by an overlay are retried once automatically after dismissing it with Escape; stale element references get a refresh hint. Hard blocks escalate on their own: login walls in a fresh session suggest the switch call, while login walls and bot challenges in an authenticated session rebuild headed and prompt the human — once per call, never looping. See `skills/browser-policy/SKILL.md` for the full agent policy.
+Call `browser_list_pages` first, then pass its numeric `pageId` to page-scoped tools. Click-family calls blocked by an overlay are retried once automatically after dismissing it with Escape; stale element references get a refresh hint. Login walls and challenges return a hint without opening windows or selecting tabs. See `skills/browser-policy/SKILL.md` for the full agent policy.
 
 ## Browser profile
 
@@ -178,16 +178,16 @@ On startup the default persistent profile is checked for accessibility. A root-o
 
 ## Troubleshooting
 
-| Symptom                            | Likely cause                                                                            | Fix                                                                                  |
-| ---------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Chrome windows pop and steal focus | Headed mode (`headless: false`, `persistent`, or `existing`)                            | Switch to fresh headless defaults; on macOS no flag hides a headed window            |
-| `--chrome-arg` has no effect       | Attached session (`autoConnect`/`browserUrl`) — flags only apply to MCP-launched Chrome | Move to `isolated`/`persistent` mode                                                 |
-| Login wall / Turnstile loop        | Bot check needs a human                                                                 | Solve once in the persistent profile, then continue; never retry-loop a challenge    |
-| `profile is already in use`        | A peer stayed in startup too long, or a non-Pi process holds the profile lock           | Retry after the owner finishes; check for a stuck session before using separate dirs |
-| Stale uid errors                   | Page re-rendered after your snapshot                                                    | Take a fresh snapshot; ids invalidate on every action                                |
-| Vision tool missing                | No `visionModel` configured                                                             | Add it; otherwise use tree uids, or the global `vision` skill for vision-less models |
-| "Allow remote debugging?" popup    | Chrome 144+ consent gate for MCP auto-attach in Existing mode                           | Click Allow (once per Pi session); persistent mode never triggers it                 |
-| Pi tab closed the wrong tab        | Page IDs shift when tabs close — fixed                                                  | Existing `close_page` now refuses tabs Pi didn't open unless `force: true`           |
+| Symptom                           | Likely cause                                                                            | Fix                                                                                  |
+| --------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Cannot find the verification page | Managed windows start hidden                                                            | Switch to Chrome and select the verification tab manually.                           |
+| `--chrome-arg` has no effect      | Attached session (`autoConnect`/`browserUrl`) — flags only apply to MCP-launched Chrome | Move to `isolated`/`persistent` mode                                                 |
+| Login wall / Turnstile loop       | Bot check needs a human                                                                 | Solve once in the persistent profile, then continue; never retry-loop a challenge    |
+| `profile is already in use`       | A peer stayed in startup too long, or a non-Pi process holds the profile lock           | Retry after the owner finishes; check for a stuck session before using separate dirs |
+| Stale uid errors                  | Page re-rendered after your snapshot                                                    | Take a fresh snapshot; ids invalidate on every action                                |
+| Vision tool missing               | No `visionModel` configured                                                             | Add it; otherwise use tree uids, or the global `vision` skill for vision-less models |
+| "Allow remote debugging?" popup   | Chrome 144+ consent gate for MCP auto-attach in Existing mode                           | Click Allow (once per Pi session); persistent mode never triggers it                 |
+| Pi tab closed the wrong tab       | Page IDs shift when tabs close — fixed                                                  | Existing `close_page` now refuses tabs Pi didn't open unless `force: true`           |
 
 ## License
 

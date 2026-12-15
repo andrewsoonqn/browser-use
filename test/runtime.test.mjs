@@ -20,6 +20,7 @@ const tools = [
   'evaluate_script',
   'take_snapshot',
   'lighthouse_audit',
+  'launch_pwa',
   'install_extension',
   'performance_start_trace',
 ].map((name) => ({ name, description: name, inputSchema: { type: 'object', properties: {} } }))
@@ -145,7 +146,7 @@ it('keeps native eager startup and honors explicit external attachment', async (
   assert.match((await f.call('status')).content[0].text, /Externally attached/)
 })
 
-it('recovers an overlay once and preserves explicit focus choices', async (t) => {
+it('recovers an overlay once and rejects explicit foreground overrides', async (t) => {
   let clicks = 0
   const f = fixture(t, { config: { mode: 'fresh' } }, async (name) => {
     if (name === 'click' && clicks++ === 0)
@@ -160,7 +161,9 @@ it('recovers an overlay once and preserves explicit focus choices', async (t) =>
   )
   assert.deepEqual(f.calls[1].params, { pageId: 2, key: 'Escape' })
   await f.call('new_page', { url: 'https://example.test/', background: false })
-  assert.equal(f.calls.at(-1).params.background, false)
+  assert.equal(f.calls.at(-1).params.background, true)
+  await f.call('select_page', { pageId: 2, bringToFront: true })
+  assert.equal(f.calls.at(-1).params.bringToFront, false)
 })
 
 it('writes artifacts only under the injected default and preserves screenshot images', async (t) => {
@@ -350,7 +353,7 @@ it('restarts an owned backend after Chrome exits while the host session remains 
 })
 
 for (const legacy of [false, true]) {
-  it(`reauth opens and focuses the requested page (legacy=${legacy})`, async (t) => {
+  it(`reauth verifies the requested page in the background (legacy=${legacy})`, async (t) => {
     if (legacy) {
       const key = 'PI_BROWSER_USE_LEGACY_PERSISTENT'
       const old = process.env[key]
@@ -364,7 +367,7 @@ for (const legacy of [false, true]) {
     let opened = false
     const f = fixture(t, {}, async (name, params) => {
       if (name === 'new_page') {
-        assert.deepEqual(params, { url, background: false })
+        assert.deepEqual(params, { url, background: true })
         opened = true
       }
       return text(
@@ -375,11 +378,8 @@ for (const legacy of [false, true]) {
     })
     const result = await f.call('reauth', { url })
     assert.equal(opened, true)
-    assert.ok(
-      f.calls.some(
-        (c) => c.name === 'select_page' && c.params.pageId === 2 && c.params.bringToFront
-      )
-    )
+    assert.ok(!f.calls.some((c) => c.name === 'select_page'))
+    assert.match(result.content[0].text, /background tab 2/)
     assert.match(result.content[0].text, /login.example.test/)
   })
 }
@@ -387,18 +387,6 @@ for (const legacy of [false, true]) {
 it('reauth never promises a handoff when Chrome stays on New Tab', async (t) => {
   const f = fixture(t, {}, async () => text('1: New tab (chrome://new-tab-page/) [selected]'))
   await assert.rejects(f.call('reauth', { url: 'https://example.test/' }), /verification/i)
-})
-
-it('reports failed automatic login navigation instead of claiming a visible page', async (t) => {
-  const f = fixture(t, {}, async (name) => {
-    if (name === 'take_snapshot') return text('RootWebArea "Login" url="https://x.com/login"')
-    if (name === 'new_page') return { isError: true, ...text('navigation failed') }
-    return text('1: about:blank [selected]')
-  })
-  await assert.rejects(
-    f.call('take_snapshot', { pageId: 1 }),
-    /verification failed during new_page/
-  )
 })
 
 it('flags refused reauth for fresh and shared sessions as errors', async (t) => {
@@ -411,22 +399,27 @@ it('flags refused reauth for fresh and shared sessions as errors', async (t) => 
   assert.equal((await f.call('reauth', request)).isError, true)
 })
 
-it('focuses an existing blocked tab without restarting and rejects selection mismatches', async (t) => {
-  let selected = 7
-  const f = fixture(t, {}, async (name) =>
-    name === 'take_snapshot'
-      ? text('RootWebArea "Login" url="https://x.com/login"')
-      : text(
-          `7: https://x.com/login${selected === 7 ? ' [selected]' : ''}\n8: https://example.test/${selected === 8 ? ' [selected]' : ''}`
-        )
-  )
-  await f.call('switch_mode', { mode: 'persistent', headed: true })
-  await f.call('take_snapshot', { pageId: 7 })
-  assert.equal(f.backends.length, 1)
-  assert.deepEqual(f.calls.find((c) => c.name === 'select_page').params, {
-    pageId: 7,
-    bringToFront: true,
+for (const headed of [true, false]) {
+  it(`login and challenge detection never open, restart, or select a tab (headed=${headed})`, async (t) => {
+    const f = fixture(t, {}, async (name) =>
+      name === 'take_snapshot'
+        ? text('RootWebArea "Login" url="https://x.com/login"')
+        : text('Verifying you are human. Just a moment.')
+    )
+    await f.call('switch_mode', { mode: 'persistent', headed })
+    const login = await f.call('take_snapshot', { pageId: 7 })
+    assert.match(login.content[0].text, /Verification required/)
+    const challenge = await f.call('navigate_page', { pageId: 7, url: 'https://example.test/' })
+    assert.match(challenge.content[0].text, /Verification required/)
+    assert.equal(f.backends.length, 1)
+    assert.deepEqual(
+      f.calls.map((c) => c.name),
+      ['take_snapshot', 'navigate_page']
+    )
   })
-  selected = 8
-  await assert.rejects(f.call('take_snapshot', { pageId: 7 }), /not selected/)
+}
+
+it('does not expose a separate foreground app launcher', async (t) => {
+  const f = fixture(t)
+  assert.ok(!(await f.runtime.start()).some((tool) => tool.name === 'browser_launch_pwa'))
 })

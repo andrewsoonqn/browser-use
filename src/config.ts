@@ -120,7 +120,7 @@ export function resolveModeTarget(
   if (mode === 'fresh') {
     const { userDataDir: _userDataDir, ...freshRest } = rest
     void _userDataDir
-    return { ...freshRest, sessionMode: 'isolated', headless: !headed, isolated: true }
+    return { ...freshRest, sessionMode: 'isolated', headless: true, isolated: true }
   }
   if (mode === 'existing') {
     // Attach to the user's running Chrome: drop launch-only fields so MCP
@@ -201,6 +201,7 @@ export function resolveConfig(
       }
       break
     case 'isolated':
+      resolved.headless = true
       if (!resolved.isolated) {
         resolved.isolated = true
       }
@@ -218,7 +219,12 @@ export function resolveConfig(
 export function configToArgs(config: BrowserUseConfig): string[] {
   const args: string[] = []
   const resolved = resolveConfig(config)
-  if (resolved.headless) args.push('--headless')
+  if (!resolved.browserUrl && !resolved.wsEndpoint && !resolved.autoConnect) {
+    if (resolved.extraArgs?.some((arg) => /^--(?:no-headless|headless(?:=|$))/.test(arg))) {
+      throw new Error('Raw headless overrides are not supported.')
+    }
+    args.push('--headless')
+  }
   if (resolved.channel) args.push(`--channel=${resolved.channel}`)
   if (resolved.browserUrl) args.push(`--browser-url=${resolved.browserUrl}`)
   if (resolved.wsEndpoint) args.push(`--ws-endpoint=${resolved.wsEndpoint}`)

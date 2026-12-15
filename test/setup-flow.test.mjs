@@ -65,7 +65,7 @@ function browser(destination, fail) {
     const text =
       calls.length === 1
         ? '1: about:blank [selected]'
-        : '1: about:blank\n2: ' + destination + ' [selected]'
+        : '1: about:blank [selected]\n2: ' + destination
     return { content: [{ type: 'text', text }] }
   }
   return { calls, call }
@@ -73,21 +73,15 @@ function browser(destination, fail) {
 
 describe('verification handoff', () => {
   const url = 'https://example.test/security-info'
-  it('opens the requested URL and focuses the new page after an identity redirect', async () => {
+  it('checks the new page after a redirect without touching foreground selection', async () => {
     const { calls, call } = browser('https://login.example.test/verify')
     await openVerificationPage(url, call)
-    assert.deepEqual(calls[1], ['new_page', { url, background: false }])
-    assert.deepEqual(calls[2], ['select_page', { pageId: 2, bringToFront: true }])
+    assert.deepEqual(calls[1], ['new_page', { url, background: true }])
+    assert.ok(!calls.some(([name]) => name === 'select_page'))
     assert.equal(calls.at(-1)[0], 'list_pages')
   })
 
-  for (const failure of [
-    'about:blank',
-    'chrome://new-tab-page/',
-    'new_page',
-    'select_page',
-    'list_pages',
-  ]) {
+  for (const failure of ['about:blank', 'chrome://new-tab-page/', 'new_page', 'list_pages']) {
     it('rejects a false handoff on ' + failure, async () => {
       const { call } = browser(failure.includes(':') ? failure : url, failure)
       await assert.rejects(openVerificationPage(url, call), /verification/i)
@@ -188,18 +182,4 @@ it('plain reauth keeps explicit Chrome settings and does not report failed verif
     /did not complete/
   )
   assert.equal(completed, false)
-})
-
-it('does not claim a plain handoff if Chrome could not be raised', async () => {
-  await assert.rejects(
-    runPlainReauth({
-      profileDir: '/tmp/test',
-      url: 'https://example.test/',
-      launchPlain: async (options) => {
-        options.onFocusFailure()
-        return 0
-      },
-    }),
-    /brought forward/
-  )
 })

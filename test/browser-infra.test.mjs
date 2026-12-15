@@ -3,11 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import {
-  applyNewPageDefaults,
-  applySelectPageDefaults,
-  isForegroundAllowed,
-} from '../dist/focus-policy.js'
+import { applyNewPageDefaults, applySelectPageDefaults } from '../dist/focus-policy.js'
 import {
   acquireProfileLock,
   isProfileLocked,
@@ -31,21 +27,14 @@ import {
 } from '../dist/chrome-launcher.js'
 
 describe('focus policy defaults', () => {
-  it('new_page defaults to background without clobbering explicit false', () => {
+  it('new pages stay in the background even on explicit override', () => {
     assert.equal(applyNewPageDefaults({ url: 'https://x/' }).background, true)
-    assert.equal(applyNewPageDefaults({ url: 'https://x/', background: false }).background, false)
+    assert.equal(applyNewPageDefaults({ url: 'https://x/', background: false }).background, true)
   })
 
   it('select_page defaults to no foreground activation', () => {
     assert.equal(applySelectPageDefaults({ pageId: 1 }).bringToFront, false)
-    assert.equal(applySelectPageDefaults({ pageId: 1, bringToFront: true }).bringToFront, true)
-  })
-
-  it('foreground only for explicit view or auth handoff', () => {
-    assert.equal(isForegroundAllowed('user-requested-view'), true)
-    assert.equal(isForegroundAllowed('auth-handoff'), true)
-    assert.equal(isForegroundAllowed(undefined), false)
-    assert.equal(isForegroundAllowed('automation'), false)
+    assert.equal(applySelectPageDefaults({ pageId: 1, bringToFront: true }).bringToFront, false)
   })
 })
 
@@ -155,25 +144,11 @@ describe('chrome launcher helpers', () => {
     assert.ok(!args.includes('--headless'))
   })
 
-  it('builds pid-fronting and marker-fronting scripts without running anything', async () => {
-    const { buildFrontProcessScript, buildFocusWindowScript, frontProcessByPid } =
-      await import('../dist/chrome-launcher.js')
-    assert.match(buildFrontProcessScript(1234), /unix id is 1234/)
-    assert.match(
-      buildFocusWindowScript('https://x.example/?a'),
-      /starts with "https:\/\/x\.example/
-    )
-    const seen = []
-    assert.equal(
-      frontProcessByPid(4321, (cmd, args) => void seen.push([cmd, args])) &&
-        process.platform === 'darwin',
-      process.platform === 'darwin'
-    )
-    if (process.platform === 'darwin') {
-      assert.equal(seen[0][0], 'osascript')
-      assert.match(seen[0][1][1], /unix id is 4321/)
-    }
-    assert.equal(frontProcessByPid(undefined), false)
+  it('requires a separate hidden application without activation for headed launches', async () => {
+    const { HIDDEN_LAUNCH_SCRIPT } = await import('../dist/chrome-launcher.js')
+    assert.match(HIDDEN_LAUNCH_SCRIPT, /NSWorkspaceLaunchWithoutActivation/)
+    assert.match(HIDDEN_LAUNCH_SCRIPT, /NSWorkspaceLaunchAndHide/)
+    assert.match(HIDDEN_LAUNCH_SCRIPT, /NSWorkspaceLaunchNewInstance/)
   })
 
   it('finds only Pi-managed chromes on the profile (never self, never manual)', async () => {
@@ -451,7 +426,9 @@ it(
       mode: 0o755,
     })
     const controller = new AbortController()
+    const { spawn } = await import('node:child_process')
     const pending = launchSetupBrowser({
+      launchHidden: (path, args) => spawn(path, args),
       userDataDir: join(dir, 'profile'),
       executablePath: fake,
       signal: controller.signal,
@@ -475,3 +452,31 @@ it(
     )
   }
 )
+
+it('requires a fresh clean profile exit when Launch Services has no process status', async (t) => {
+  const { EventEmitter } = await import('node:events')
+  const { writeFileSync, utimesSync } = await import('node:fs')
+  const { launchSetupBrowser } = await import('../dist/chrome-launcher.js')
+  const dir = mkdtempSync(join(tmpdir(), 'background-exit-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const prefs = join(dir, 'Preferences')
+  for (const state of ['unchanged', 'Crashed', 'Normal']) {
+    writeFileSync(prefs, JSON.stringify({ profile: { exit_type: 'Normal' } }))
+    utimesSync(prefs, 1, 1)
+    const result = await launchSetupBrowser({
+      userDataDir: dir,
+      profileDirectory: '.',
+      executablePath: process.execPath,
+      launchHidden() {
+        const app = new EventEmitter()
+        queueMicrotask(() => {
+          if (state !== 'unchanged')
+            writeFileSync(prefs, JSON.stringify({ profile: { exit_type: state } }))
+          app.emit('exit', null)
+        })
+        return app
+      },
+    })
+    assert.equal(result, state === 'Normal' ? 0 : null)
+  }
+})

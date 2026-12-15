@@ -23,11 +23,11 @@ PR was closed as stale, not rejected on technical grounds. Pinned
 `chrome-devtools-mcp@1.8.0` (latest at the time of writing) has no equivalent
 option.
 
-## Pi mitigation today (no fork)
+## Browser Use policy
 
-1. Every Pi-created page defaults to `new_page({ background: true })`.
-2. Every selection defaults to `select_page({ bringToFront: false })`.
-3. Foreground happens only for explicit user view requests and auth handoffs.
+1. Every agent-created page uses `new_page({ background: true })`.
+2. Every selection uses `select_page({ bringToFront: false })`.
+3. Verification opens in the background. The user decides when to switch.
 4. Existing-mode tabs are created inactive by the Pi extension.
 5. Regression coverage: `test/browser-infra.test.mjs`,
    `test/extension.test.mjs`, `docs/focus-regression.md`.
@@ -43,7 +43,7 @@ option.
    - `list_pages` → no activation,
    - `select_page` without foreground → no activation,
    - background `new_page` → no tab activation,
-   - explicit foreground / auth handoff → may activate intentionally.
+   - explicit foreground requests and authentication handoffs must stay in the background.
 4. Point `package.json` at the fork (pin the commit), keep the change
    isolated so it deletes cleanly when upstream ships an equivalent option.
 5. Re-run `docs/focus-regression.md` headed on macOS before and after.

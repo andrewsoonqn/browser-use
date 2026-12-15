@@ -30,10 +30,10 @@ describe('resolveModeTarget', () => {
     assert.equal(once.sessionMode, 'isolated')
   })
 
-  it('fresh honors an explicit headed request', () => {
+  it('fresh stays headless even on an explicit headed request', () => {
     const next = resolveModeTarget({ sessionMode: 'persistent' }, 'fresh', true)
     assert.equal(next.sessionMode, 'isolated')
-    assert.equal(next.headless, false)
+    assert.equal(next.headless, true)
   })
 
   it('auth means the persistent profile, headless by default', () => {

@@ -37,7 +37,7 @@ export interface SetupFlowEvents {
 }
 
 export const SETUP_INSTRUCTIONS = [
-  'Set up Browser Use',
+  'Set up Browser Use. Switch to the background Chrome window when ready.',
   '',
   'Sign into Google and any websites you want to use with this profile.',
   "When you're finished, close the setup window.",
@@ -55,8 +55,7 @@ export async function openVerificationPage(
   call: (
     name: string,
     params: Record<string, unknown>
-  ) => Promise<{ isError?: boolean; content?: Array<{ text?: string }> }>,
-  existingPageId?: number
+  ) => Promise<{ isError?: boolean; content?: Array<{ text?: string }> }>
 ) {
   const target = verificationUrl(url)
   async function checked(name: string, params: Record<string, unknown> = {}) {
@@ -64,22 +63,11 @@ export async function openVerificationPage(
     if (result.isError) throw new Error(`Browser verification failed during ${name}.`)
     return result
   }
-  let pageId = existingPageId
-  if (pageId === undefined) {
-    const before = parseMcpPageList(await checked('list_pages'))
-    const opened = parseMcpPageList(await checked('new_page', { url: target, background: false }))
-    pageId = correlateNewPage(before, opened)
-    if (pageId === undefined) throw new Error('Could not identify the new verification tab.')
-  }
-  await checked('select_page', { pageId, bringToFront: true })
-  const result = await checked('list_pages')
-  const pages = parseMcpPageList(result)
-  const selected = result.content
-    ?.map((c) => c.text)
-    .join('\n')
-    .match(/^\s*(\d+):[^\n]*\[selected\]\s*$/m)
-  if (selected && Number(selected[1]) !== pageId)
-    throw new Error('The verification tab was not selected.')
+  const before = parseMcpPageList(await checked('list_pages'))
+  const opened = parseMcpPageList(await checked('new_page', { url: target, background: true }))
+  const pageId = correlateNewPage(before, opened)
+  if (pageId === undefined) throw new Error('Could not identify the new verification tab.')
+  const pages = parseMcpPageList(await checked('list_pages'))
   const page = pages.find((p) => p.pageId === pageId)
   if (!page?.url || !/^https?:\/\//i.test(page.url) || !URL.canParse(page.url)) {
     throw new Error('The verification tab did not load a web page.')
@@ -143,11 +131,7 @@ export async function runPlainReauth(options: {
   options.events?.onReauthNeeded?.(
     `Complete verification for ${new URL(url).origin} in Chrome and close the window.`
   )
-  let focusFailed = false
   const code = await launch({
-    onFocusFailure: () => {
-      focusFailed = true
-    },
     userDataDir: options.profileDir,
     profileDirectory: profileDirectory(options.profileDir),
     url,
@@ -158,10 +142,6 @@ export async function runPlainReauth(options: {
   options.signal?.throwIfAborted()
   if (code !== 0)
     throw new Error(`Browser verification did not complete successfully (exit ${code}).`)
-  if (focusFailed)
-    throw new Error(
-      'Chrome could not be brought forward for verification. Check sign-in status manually.'
-    )
   options.events?.onReauthComplete?.(options.profileDir)
   return 'The plain browser closed. Check sign-in status before continuing.'
 }

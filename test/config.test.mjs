@@ -63,3 +63,9 @@ describe('configToArgs', () => {
     assert.ok(!args.includes('--headless'))
   })
 })
+
+it('prevents unmanaged browser launches from opting into foreground windows', () => {
+  assert.ok(configToArgs({ mode: 'fresh', headed: true }).includes('--headless'))
+  assert.ok(configToArgs({ headless: false }).includes('--headless'))
+  assert.throws(() => configToArgs({ extraArgs: ['--headless=false'] }), /overrides/)
+})

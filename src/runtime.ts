@@ -47,7 +47,6 @@ import {
   releasePages,
 } from './shared-backend.js'
 import { applyNewPageDefaults, applySelectPageDefaults } from './focus-policy.js'
-import { frontProcessByPid } from './chrome-launcher.js'
 import {
   PersistentBackend,
   shouldSelfLaunch,
@@ -100,6 +99,7 @@ const EXCLUDED_TOOLS = new Set([
   'performance_stop_trace',
   'screencast_start',
   'screencast_stop',
+  'launch_pwa',
   'install_extension',
   'list_extensions',
   'reload_extension',
@@ -312,6 +312,9 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
     signal?: AbortSignal,
     opts?: { rememberSite?: boolean }
   ): Promise<{ next: BrowserUseConfig; effectiveHeaded: boolean; backendNote: string }> {
+    if (mode === 'fresh' && headed) {
+      throw new Error('Fresh mode is headless. Use persistent mode for background verification.')
+    }
     const next = resolveConfig(
       resolveModeTarget(config, mode, headed, identityProfileDir),
       defaultProfileDir
@@ -320,7 +323,7 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
     try {
       let effectiveHeaded = headed
       let backendNote = ''
-      if (mode === 'persistent' && shouldSelfLaunch(next)) {
+      if (mode === 'persistent' && (headed || shouldSelfLaunch(next))) {
         const profileDir = persistentProfileDir(next)
         if (opts?.rememberSite === true) pinCurrentSite(profileDir, headed)
         if (!headed && lastOrigin) {
@@ -331,7 +334,7 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
           )
           if (pinned === 'headed-background') {
             effectiveHeaded = true
-            backendNote = ` (${normalizeOrigin(lastOrigin)} prefers the visible fallback)`
+            backendNote = ` (${normalizeOrigin(lastOrigin)} uses a hidden window)`
           }
         }
         ownBackend = createBackend({ config: next, headed: effectiveHeaded, sessionId })
@@ -372,26 +375,24 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
   function loginWallHint(url: string | undefined, text: string): string {
     if (currentMode !== 'fresh') return ''
     if (!looksLikeLoginWall(url, text)) return ''
-    return '\n\nHint: this looks like a login wall in a fresh (logged-out) session. If the page needs your identity, call browser_switch_mode({"mode": "persistent"}) — a human must complete any SSO, 2FA, or passkey step, ideally headed.'
+    return '\n\nHint: this looks like a login wall in a fresh (logged-out) session. If the page needs your identity, call browser_switch_mode({"mode": "persistent"}) — a human must complete any SSO, 2FA, or passkey step, in a background verification window.'
   }
 
   /**
-   * Automatic escalation for hard blocks the agent cannot clear alone.
+   * Login walls and challenges only produce hints.
    * Returns prompt text for the agent to relay, or empty when nothing
-   * applies. Escalates at most once per call; never loops, never retries
-   * a challenge page, and never switches away from an attached session.
+   * applies. Detection must never open a new window or change tabs.
    *
-   * Challenges only escalate with navigation context: a stale "Just a
+   * Challenges require navigation context: a stale "Just a
    * moment..." shortcut tile on a New Tab snapshot must not rebuild the
    * backend, and a challenge on another origin than requested means the
    * navigation never landed there.
    */
-  async function escalateBlockedPage(
+  function blockedPageHint(
     url: string | undefined,
     text: string,
-    signal?: AbortSignal,
-    context?: { tool: string; requestedUrl?: string; pageId?: number }
-  ): Promise<string> {
+    context?: { tool: string; requestedUrl?: string }
+  ): string {
     const state = classifyPageState(url, text)
     if (state === 'ok') return ''
     if (state === 'challenge') {
@@ -409,54 +410,35 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
         if (!/challenge|turnstile|captcha|cf-chl|kasada|perimeterx|datadome/i.test(host)) return ''
       }
     }
-    if (state === 'login-wall' && currentMode === 'fresh') return loginWallHint(url, text)
+    if (currentMode === 'fresh') {
+      return state === 'login-wall'
+        ? loginWallHint(url, text)
+        : '\n\nVerification required. Switch to persistent mode before requesting a background handoff.'
+    }
     if (currentMode === 'custom' || currentMode === 'existing') {
       return '\n\nVerification is required. Complete it in the attached browser and retry.'
     }
-    const mode = currentMode === 'persistent' ? 'persistent' : 'fresh'
-    const headed = config.headless === false
-    if (!url || (headed && context?.pageId === undefined)) {
-      return '\n\nVerification is required. The target tab could not be identified. Check the browser before continuing.'
-    }
-    return (
-      '\n\n' + (await showVerificationPage(mode, url, signal, headed ? context?.pageId : undefined))
-    )
+    return '\n\nVerification required. The current session is unchanged. Use browser_reauth with the sign-in URL for a background handoff.'
   }
 
-  /**
-   * Rebuild the current backend headed so a human can act (log in, clear
-   * a challenge), then tell the agent exactly what to relay. Attach
-   * sessions are already visible and owned by the user: prompt only. The
-   * headed window is navigated to the blocked page and fronted: auth
-   * handoff is the one case where taking foreground is the job, not a bug.
-   */
-  async function showVerificationPage(
-    mode: 'persistent' | 'fresh',
-    url: string,
-    signal?: AbortSignal,
-    existingPageId?: number
-  ) {
+  async function showVerificationPage(url: string, signal?: AbortSignal) {
     const target = verificationUrl(url)
-    if (existingPageId === undefined) await switchBackend(mode, true, signal)
+    if (!backendInitialized || config.headless !== false || !ownBackend?.running()) {
+      await switchBackend('persistent', true, signal)
+    }
     if (ownBackend && !ownBackend.owned)
       throw new Error('Another session owns Chrome. Request verification there.')
-    const page = await openVerificationPage(
-      target,
-      (name, params) => callUpstream(client!, name, params, signal),
-      existingPageId
+    const page = await openVerificationPage(target, (name, params) =>
+      callUpstream(client!, name, params, signal)
     )
     const origin = normalizeOrigin(page.url)
     lastOrigin = origin
     try {
-      if (existingPageId === undefined) claimPage(registryDir(), page, myOwner)
+      claimPage(registryDir(), page, myOwner)
     } catch {
       // Page ownership metadata is best effort.
     }
-    const focus =
-      ownBackend && process.platform === 'darwin' && !frontProcessByPid(ownBackend.pid())
-        ? ' Could not raise Chrome. Switch to its window manually.'
-        : ''
-    return `Verification tab opened at ${origin}.${focus} Complete verification there, then tell the agent to continue.`
+    return `Verification loaded at ${origin} in background tab ${page.pageId}. Switch to that tab when ready.`
   }
 
   async function ensureConnected(signal?: AbortSignal) {
@@ -471,7 +453,10 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
       }
       if (!backendInitialized) {
         await client?.close()
-        if (currentMode === 'persistent' && shouldSelfLaunch(config)) {
+        if (
+          currentMode === 'persistent' &&
+          (config.headless === false || shouldSelfLaunch(config))
+        ) {
           ownBackend = createBackend({ config, headed: config.headless === false, sessionId })
           client = createClient(await ownBackend.start(signal))
         } else {
@@ -496,6 +481,15 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
       const description = augmentToolDescription(prefixedName, tool.description ?? '')
       // close_page carries an extra force gate so Existing mode can refuse
       // to close tabs this session did not open (spec 19); stripped before upstream.
+      const schema = tool.inputSchema as TSchema & {
+        properties?: Record<string, Record<string, unknown>>
+      }
+      const focusKey =
+        originalName === 'new_page'
+          ? 'background'
+          : originalName === 'select_page'
+            ? 'bringToFront'
+            : undefined
       const parameters =
         originalName === 'close_page'
           ? Type.Object({
@@ -510,7 +504,19 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
                 })
               ),
             })
-          : Type.Unsafe(tool.inputSchema as TSchema)
+          : focusKey && schema.properties?.[focusKey]
+            ? Type.Unsafe({
+                ...schema,
+                properties: {
+                  ...schema.properties,
+                  [focusKey]: {
+                    ...schema.properties[focusKey],
+                    description:
+                      'Compatibility option. Browser Use always keeps tabs in the background.',
+                  },
+                },
+              })
+            : Type.Unsafe(schema)
       registerTool({
         name: prefixedName,
         label: prefixedName,
@@ -524,7 +530,7 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
           const browser = client!
           // Focus policy (headed-background / existing): Agent-created pages
           // open in the background and selections never take foreground
-          // unless the caller explicitly asked. Explicit values always win.
+          // even if the caller passes an explicit foreground request.
           const effectiveParams =
             originalName === 'new_page'
               ? applyNewPageDefaults(params)
@@ -663,17 +669,10 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
                 ? effectiveParams.url
                 : undefined
             const url = snapshotUrl ?? requestedUrl
-            const escalation = await escalateBlockedPage(
-              url,
-              extractTextContent(result.content),
-              signal,
-              {
-                tool: originalName,
-                requestedUrl,
-                pageId:
-                  typeof effectiveParams.pageId === 'number' ? effectiveParams.pageId : undefined,
-              }
-            )
+            const escalation = blockedPageHint(url, extractTextContent(result.content), {
+              tool: originalName,
+              requestedUrl,
+            })
             const first = toolContent.content[0]
             if (escalation && first && first.text !== undefined) {
               first.text += escalation
@@ -797,7 +796,7 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
       name: `${TOOL_PREFIX}switch_mode`,
       label: `${TOOL_PREFIX}switch_mode`,
       description:
-        'Switch the browser backend without restarting: "persistent" is the plugin\'s own browser (saved profile with your logins, default), "fresh" is an isolated clean room for anonymous checks, "existing" attaches to your running Chrome (tabs go to the collapsed browser-use group via browser_open_background_tab, consent popup each session). Fresh and persistent default to headless; pass headed true to watch. Tabs do not transfer; call browser_list_pages after switching. Prefer persistent; drop to fresh for clean-room checks.',
+        'Switch the browser backend without restarting: "persistent" is the plugin\'s own browser (saved profile with your logins, default), "fresh" is an isolated clean room for anonymous checks, "existing" attaches to your running Chrome (tabs go to the collapsed browser-use group via browser_open_background_tab, consent popup each session). Fresh is headless. Persistent opens in the background when headed is true. Tabs do not transfer; call browser_list_pages after switching. Prefer persistent; drop to fresh for clean-room checks.',
       parameters: Type.Object({
         mode: Type.Union([
           Type.Literal('fresh'),
@@ -806,8 +805,7 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
         ]),
         headed: Type.Optional(
           Type.Boolean({
-            description:
-              'Show the browser window. Default is headless — everything works with no popups.',
+            description: 'Persistent only. Launch in the background without activation.',
           })
         ),
         rememberSite: Type.Optional(
@@ -860,7 +858,7 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
       name: `${TOOL_PREFIX}setup`,
       label: `${TOOL_PREFIX}setup`,
       description:
-        'First-run setup for the persistent Managed browser profile: opens a plain headed Chrome window (no automation attached) for a human to sign into Google and any sites. Completes when the window is closed. Run once; afterwards the agent automates headless.',
+        'First-run setup for the persistent Managed browser profile: opens a hidden Chrome window (no automation attached) for a human to sign into Google and any sites. Completes when the window is closed. Run once; afterwards the agent automates headless.',
       parameters: Type.Object({}),
       async execute(_params, signal) {
         const profileDir = persistentProfileDir(config ?? {})
@@ -927,7 +925,7 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
           } else {
             const headed = config?.headless === false
             lines.push(
-              `Execution: ${headed ? 'Visible fallback (background)' : 'Headless'}${ownBackend?.running() ? '' : ' (backend stopped)'}`
+              `Execution: ${headed ? 'Hidden background window' : 'Headless'}${ownBackend?.running() ? '' : ' (backend stopped)'}`
             )
             if (meta.lastSuccessfulMode) lines.push(`Last working mode: ${meta.lastSuccessfulMode}`)
             if (sitePins > 0) lines.push(`Sites pinned to visible fallback: ${sitePins}`)
@@ -950,7 +948,7 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
       name: `${TOOL_PREFIX}reauth`,
       label: `${TOOL_PREFIX}reauth`,
       description:
-        'Reauthenticate the persistent managed profile after a login/challenge wall: shuts the headless browser down cleanly, opens a headed window for the human to verify, then resumes headless. The plain variant (no automation attached) is for providers that reject instrumented browsers.',
+        'Reauthenticate the persistent managed profile after a login/challenge wall: shuts the headless browser down cleanly, loads a background tab for manual verification without activating Chrome. The plain variant (no automation attached) is for providers that reject instrumented browsers.',
       parameters: Type.Object({
         url: Type.Optional(
           Type.String({ description: 'Page that needs authentication. Defaults to last origin.' })
@@ -989,7 +987,7 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
           }
         }
         if (params.variant !== 'plain') {
-          const message = await showVerificationPage('persistent', url, signal)
+          const message = await showVerificationPage(url, signal)
           return {
             content: [
               {
