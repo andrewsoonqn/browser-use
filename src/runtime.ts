@@ -390,7 +390,7 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
     url: string | undefined,
     text: string,
     signal?: AbortSignal,
-    context?: { tool: string; requestedUrl?: string }
+    context?: { tool: string; requestedUrl?: string; pageId?: number }
   ): Promise<string> {
     const state = classifyPageState(url, text)
     if (state === 'ok') return ''
@@ -409,25 +409,18 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
         if (!/challenge|turnstile|captcha|cf-chl|kasada|perimeterx|datadome/i.test(host)) return ''
       }
     }
-    if (state === 'login-wall') {
-      if (currentMode === 'fresh') return loginWallHint(url, text)
-      if (currentMode === 'custom' || currentMode === 'existing') {
-        return '\n\nThis page needs an identity this session does not have. Sign in is required — complete it in the visible browser, then retry.'
-      }
-      if (config?.headless === false) {
-        return '\n\nThis page needs a login and the browser is already visible. Sign in in that window, then retry — no relaunch, nothing closed.'
-      }
-      return await escalateToHeaded(url ?? 'this page', signal)
-    }
-    // Challenge (bot check): identity never helps; only a human-gated
-    // headed window can clear it. Stay in the same mode.
-    if (config?.headless === false) {
-      return '\n\nA bot challenge is blocking this page and the browser is already visible. Complete the challenge in the window, then retry.'
-    }
+    if (state === 'login-wall' && currentMode === 'fresh') return loginWallHint(url, text)
     if (currentMode === 'custom' || currentMode === 'existing') {
-      return '\n\nA bot challenge is blocking this page. Complete it in the visible browser, then retry — do not loop against the challenge.'
+      return '\n\nVerification is required. Complete it in the attached browser and retry.'
     }
-    return await escalateToHeaded(url ?? 'this page', signal)
+    const mode = currentMode === 'persistent' ? 'persistent' : 'fresh'
+    const headed = config.headless === false
+    if (!url || (headed && context?.pageId === undefined)) {
+      return '\n\nVerification is required. The target tab could not be identified. Check the browser before continuing.'
+    }
+    return (
+      '\n\n' + (await showVerificationPage(mode, url, signal, headed ? context?.pageId : undefined))
+    )
   }
 
   /**
@@ -440,19 +433,22 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
   async function showVerificationPage(
     mode: 'persistent' | 'fresh',
     url: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    existingPageId?: number
   ) {
     const target = verificationUrl(url)
-    await switchBackend(mode, true, signal)
+    if (existingPageId === undefined) await switchBackend(mode, true, signal)
     if (ownBackend && !ownBackend.owned)
       throw new Error('Another session owns Chrome. Request verification there.')
-    const page = await openVerificationPage(target, (name, params) =>
-      callUpstream(client!, name, params, signal)
+    const page = await openVerificationPage(
+      target,
+      (name, params) => callUpstream(client!, name, params, signal),
+      existingPageId
     )
     const origin = normalizeOrigin(page.url)
     lastOrigin = origin
     try {
-      claimPage(registryDir(), page, myOwner)
+      if (existingPageId === undefined) claimPage(registryDir(), page, myOwner)
     } catch {
       // Page ownership metadata is best effort.
     }
@@ -461,11 +457,6 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
         ? ' Could not raise Chrome. Switch to its window manually.'
         : ''
     return `Verification tab opened at ${origin}.${focus} Complete verification there, then tell the agent to continue.`
-  }
-
-  async function escalateToHeaded(url: string, signal?: AbortSignal): Promise<string> {
-    const mode = currentMode === 'persistent' ? 'persistent' : 'fresh'
-    return '\n\n' + (await showVerificationPage(mode, url, signal))
   }
 
   async function ensureConnected(signal?: AbortSignal) {
@@ -676,7 +667,12 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
               url,
               extractTextContent(result.content),
               signal,
-              { tool: originalName, requestedUrl }
+              {
+                tool: originalName,
+                requestedUrl,
+                pageId:
+                  typeof effectiveParams.pageId === 'number' ? effectiveParams.pageId : undefined,
+              }
             )
             const first = toolContent.content[0]
             if (escalation && first && first.text !== undefined) {
@@ -969,6 +965,7 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
       async execute(params, signal) {
         if (currentMode !== 'persistent') {
           return {
+            isError: true,
             content: [
               {
                 type: 'text',
@@ -982,6 +979,7 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
         )
         if (ownBackend && !ownBackend.owned) {
           return {
+            isError: true,
             content: [
               {
                 type: 'text',

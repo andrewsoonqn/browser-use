@@ -400,3 +400,33 @@ it('reports failed automatic login navigation instead of claiming a visible page
     /verification failed during new_page/
   )
 })
+
+it('flags refused reauth for fresh and shared sessions as errors', async (t) => {
+  const f = fixture(t)
+  await f.call('switch_mode', { mode: 'fresh' })
+  const request = { url: 'https://example.test/' }
+  assert.equal((await f.call('reauth', request)).isError, true)
+  await f.call('switch_mode', { mode: 'persistent' })
+  f.backends.at(-1).owned = false
+  assert.equal((await f.call('reauth', request)).isError, true)
+})
+
+it('focuses an existing blocked tab without restarting and rejects selection mismatches', async (t) => {
+  let selected = 7
+  const f = fixture(t, {}, async (name) =>
+    name === 'take_snapshot'
+      ? text('RootWebArea "Login" url="https://x.com/login"')
+      : text(
+          `7: https://x.com/login${selected === 7 ? ' [selected]' : ''}\n8: https://example.test/${selected === 8 ? ' [selected]' : ''}`
+        )
+  )
+  await f.call('switch_mode', { mode: 'persistent', headed: true })
+  await f.call('take_snapshot', { pageId: 7 })
+  assert.equal(f.backends.length, 1)
+  assert.deepEqual(f.calls.find((c) => c.name === 'select_page').params, {
+    pageId: 7,
+    bringToFront: true,
+  })
+  selected = 8
+  await assert.rejects(f.call('take_snapshot', { pageId: 7 }), /not selected/)
+})

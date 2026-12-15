@@ -189,3 +189,17 @@ it('plain reauth keeps explicit Chrome settings and does not report failed verif
   )
   assert.equal(completed, false)
 })
+
+it('does not claim a plain handoff if Chrome could not be raised', async () => {
+  await assert.rejects(
+    runPlainReauth({
+      profileDir: '/tmp/test',
+      url: 'https://example.test/',
+      launchPlain: async (options) => {
+        options.onFocusFailure()
+        return 0
+      },
+    }),
+    /brought forward/
+  )
+})

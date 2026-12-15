@@ -486,7 +486,15 @@ export async function launchChrome(options: ChromeLaunchOptions): Promise<Chrome
 export function buildFrontProcessScript(pid: number): string {
   return [
     'tell application "System Events"',
+    'repeat 20 times',
+    `if exists (first application process whose unix id is ${pid}) then`,
     `set frontmost of (first application process whose unix id is ${pid}) to true`,
+    `if frontmost of (first application process whose unix id is ${pid}) then return`,
+    'end if',
+    'delay 0.1',
+    'end repeat',
+    'error "Chrome could not be brought forward"',
+
     'end tell',
   ].join('\n')
 }
@@ -535,6 +543,7 @@ export function buildFocusWindowScript(markerUrl: string): string {
  */
 export async function launchSetupBrowser(options: {
   url?: string
+  onFocusFailure?: () => void
   userDataDir: string
   profileDirectory?: string
   executablePath?: string
@@ -551,7 +560,9 @@ export async function launchSetupBrowser(options: {
   if (options.url) args.push(options.url)
   const child = spawn(executable, args, { stdio: 'ignore', detached: false })
   const browser = new OwnedChromeProcess(child, 0, '', options.userDataDir)
-  if (options.url) frontProcessByPid(child.pid)
+  if (options.url && process.platform === 'darwin' && !frontProcessByPid(child.pid)) {
+    options.onFocusFailure?.()
+  }
   return new Promise((resolve, reject) => {
     const cleanup = () => options.signal?.removeEventListener('abort', abort)
     const abort = () => {
