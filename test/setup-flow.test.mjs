@@ -3,7 +3,13 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { runBootstrap, runReauth, resumeHeadless, SETUP_INSTRUCTIONS } from '../dist/setup-flow.js'
+import {
+  runBootstrap,
+  runPlainReauth,
+  openVerificationPage,
+  resumeHeadless,
+  SETUP_INSTRUCTIONS,
+} from '../dist/setup-flow.js'
 import { loadPersistentMetadata } from '../dist/persistent-store.js'
 
 describe('runBootstrap', () => {
@@ -51,31 +57,63 @@ function makeBackend(profileDir) {
   }
 }
 
-describe('runReauth', () => {
-  it('instrumented variant restarts headed with CDP and returns handoff text', async () => {
-    const backend = makeBackend('/tmp/pi-profile')
-    const message = await runReauth({ backend, url: 'https://mail.google.com/' })
-    assert.deepEqual(backend.restarts, [true])
-    assert.equal(
-      message,
-      [
-        'Pi needs you to verify your account for https://mail.google.com/: a browser window just opened on the Pi profile.',
-        'Complete the sign-in / verification step in that window.',
-        'When you are done, close the window (plain variant) or tell the agent to continue.',
-      ].join('\n')
-    )
+function browser(destination, fail) {
+  const calls = []
+  const call = async (name, args) => {
+    calls.push([name, args])
+    if (name === fail) return { isError: true }
+    const text =
+      calls.length === 1
+        ? '1: about:blank [selected]'
+        : '1: about:blank\n2: ' + destination + ' [selected]'
+    return { content: [{ type: 'text', text }] }
+  }
+  return { calls, call }
+}
+
+describe('verification handoff', () => {
+  const url = 'https://example.test/security-info'
+  it('opens the requested URL and focuses the new page after an identity redirect', async () => {
+    const { calls, call } = browser('https://login.example.test/verify')
+    await openVerificationPage(url, call)
+    assert.deepEqual(calls[1], ['new_page', { url, background: false }])
+    assert.deepEqual(calls[2], ['select_page', { pageId: 2, bringToFront: true }])
+    assert.equal(calls.at(-1)[0], 'list_pages')
+  })
+
+  for (const failure of [
+    'about:blank',
+    'chrome://new-tab-page/',
+    'new_page',
+    'select_page',
+    'list_pages',
+  ]) {
+    it('rejects a false handoff on ' + failure, async () => {
+      const { call } = browser(failure.includes(':') ? failure : url, failure)
+      await assert.rejects(openVerificationPage(url, call), /verification/i)
+    })
+  }
+
+  it('rejects unsafe launch arguments before opening a window', async () => {
+    for (const target of ['--disable-web-security', 'file:///tmp/test', 'this page']) {
+      await assert.rejects(
+        runPlainReauth({ profileDir: '/tmp/test', url: target, launchPlain: async () => 0 }),
+        /HTTP/
+      )
+    }
   })
 
   it('plain variant opens a dependency-free window and waits for close', async () => {
     const backend = makeBackend('/tmp/pi-profile')
     let launched = 0
-    const message = await runReauth({
-      backend,
+    const message = await runPlainReauth({
+      profileDir: backend.profileDir(),
       url: 'https://example.com/',
-      variant: 'plain',
+
       launchPlain: async (options) => {
         launched += 1
         assert.equal(options.userDataDir, '/tmp/pi-profile')
+        assert.equal(options.url, 'https://example.com/')
         return 0
       },
     })
@@ -128,10 +166,10 @@ it('plain reauth keeps explicit Chrome settings and does not report failed verif
   const controller = new AbortController()
   let completed = false
   await assert.rejects(
-    runReauth({
-      backend: makeBackend('/tmp/browser-fixture'),
+    runPlainReauth({
+      profileDir: '/tmp/browser-fixture',
       url: 'https://example.test/',
-      variant: 'plain',
+
       executablePath: '/tmp/custom-chrome',
       chromeArgs: ['--disable-gpu'],
       signal: controller.signal,

@@ -348,3 +348,55 @@ it('restarts an owned backend after Chrome exits while the host session remains 
   assert.equal(f.clients[0].closed, 1)
   assert.equal(f.backends[1].started, 1)
 })
+
+for (const legacy of [false, true]) {
+  it(`reauth opens and focuses the requested page (legacy=${legacy})`, async (t) => {
+    if (legacy) {
+      const key = 'PI_BROWSER_USE_LEGACY_PERSISTENT'
+      const old = process.env[key]
+      process.env[key] = '1'
+      t.after(() => {
+        if (old === undefined) delete process.env[key]
+        else process.env[key] = old
+      })
+    }
+    const url = 'https://example.test/security-info'
+    let opened = false
+    const f = fixture(t, {}, async (name, params) => {
+      if (name === 'new_page') {
+        assert.deepEqual(params, { url, background: false })
+        opened = true
+      }
+      return text(
+        opened
+          ? '1: about:blank\n2: Login (https://login.example.test/) [selected]'
+          : '1: about:blank [selected]'
+      )
+    })
+    const result = await f.call('reauth', { url })
+    assert.equal(opened, true)
+    assert.ok(
+      f.calls.some(
+        (c) => c.name === 'select_page' && c.params.pageId === 2 && c.params.bringToFront
+      )
+    )
+    assert.match(result.content[0].text, /login.example.test/)
+  })
+}
+
+it('reauth never promises a handoff when Chrome stays on New Tab', async (t) => {
+  const f = fixture(t, {}, async () => text('1: New tab (chrome://new-tab-page/) [selected]'))
+  await assert.rejects(f.call('reauth', { url: 'https://example.test/' }), /verification/i)
+})
+
+it('reports failed automatic login navigation instead of claiming a visible page', async (t) => {
+  const f = fixture(t, {}, async (name) => {
+    if (name === 'take_snapshot') return text('RootWebArea "Login" url="https://x.com/login"')
+    if (name === 'new_page') return { isError: true, ...text('navigation failed') }
+    return text('1: about:blank [selected]')
+  })
+  await assert.rejects(
+    f.call('take_snapshot', { pageId: 1 }),
+    /verification failed during new_page/
+  )
+})

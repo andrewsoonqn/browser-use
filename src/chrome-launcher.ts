@@ -534,6 +534,7 @@ export function buildFocusWindowScript(markerUrl: string): string {
  * launched Chrome. Resolves when the user closes the window.
  */
 export async function launchSetupBrowser(options: {
+  url?: string
   userDataDir: string
   profileDirectory?: string
   executablePath?: string
@@ -547,8 +548,10 @@ export async function launchSetupBrowser(options: {
     profileDirectory: options.profileDirectory,
     chromeArgs: options.chromeArgs,
   })
+  if (options.url) args.push(options.url)
   const child = spawn(executable, args, { stdio: 'ignore', detached: false })
   const browser = new OwnedChromeProcess(child, 0, '', options.userDataDir)
+  if (options.url) frontProcessByPid(child.pid)
   return new Promise((resolve, reject) => {
     const cleanup = () => options.signal?.removeEventListener('abort', abort)
     const abort = () => {

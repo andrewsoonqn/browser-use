@@ -61,7 +61,12 @@ import {
 } from './persistent-store.js'
 import { prepareBrowserProfile } from './profile.js'
 import { withProfileLock } from './profile-lock.js'
-import { runBootstrap, runReauth, type ReauthVariant } from './setup-flow.js'
+import {
+  runBootstrap,
+  runPlainReauth,
+  verificationUrl,
+  openVerificationPage,
+} from './setup-flow.js'
 import {
   normalizeOrigin,
   rememberExecutionPreference,
@@ -432,25 +437,35 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
    * headed window is navigated to the blocked page and fronted: auth
    * handoff is the one case where taking foreground is the job, not a bug.
    */
-  async function escalateToHeaded(url: string, signal?: AbortSignal): Promise<string> {
-    const mode: BrowserMode = currentMode === 'persistent' ? 'persistent' : 'fresh'
+  async function showVerificationPage(
+    mode: 'persistent' | 'fresh',
+    url: string,
+    signal?: AbortSignal
+  ) {
+    const target = verificationUrl(url)
+    await switchBackend(mode, true, signal)
+    if (ownBackend && !ownBackend.owned)
+      throw new Error('Another session owns Chrome. Request verification there.')
+    const page = await openVerificationPage(target, (name, params) =>
+      callUpstream(client!, name, params, signal)
+    )
+    const origin = normalizeOrigin(page.url)
+    lastOrigin = origin
     try {
-      await switchBackend(mode, true, signal)
-    } catch (error) {
-      return `\n\nBlocked on ${url} and the headed browser failed to launch (${error instanceof Error ? error.message : String(error)}). Ask the user to proceed manually.`
+      claimPage(registryDir(), page, myOwner)
+    } catch {
+      // Page ownership metadata is best effort.
     }
-    if (/^https?:\/\//.test(url)) {
-      // Best effort: the window is already open for manual navigation.
-      try {
-        await callUpstream(client!, 'new_page', { url, background: false }, signal)
-      } catch {
-        // Manual navigation in the opened window covers this.
-      }
-    }
-    // Front Plugin-owned Chrome so the handoff window is actually visible.
-    // Fresh MCP-launched Chrome fronts itself; only Plugin-owned needs help.
-    if (ownBackend) frontProcessByPid(ownBackend.pid())
-    return `\n\nBlocked on ${url}: a browser window just opened on that page (same ${mode} session — previous tabs are gone, re-list pages after). Please complete the login or challenge in that window, then tell the agent to continue. Do not close the window until done.`
+    const focus =
+      ownBackend && process.platform === 'darwin' && !frontProcessByPid(ownBackend.pid())
+        ? ' Could not raise Chrome. Switch to its window manually.'
+        : ''
+    return `Verification tab opened at ${origin}.${focus} Complete verification there, then tell the agent to continue.`
+  }
+
+  async function escalateToHeaded(url: string, signal?: AbortSignal): Promise<string> {
+    const mode = currentMode === 'persistent' ? 'persistent' : 'fresh'
+    return '\n\n' + (await showVerificationPage(mode, url, signal))
   }
 
   async function ensureConnected(signal?: AbortSignal) {
@@ -962,11 +977,9 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
             ],
           }
         }
-        const url =
-          typeof params.url === 'string' && params.url.length > 0
-            ? params.url
-            : (lastOrigin ?? 'this page')
-        const variant: ReauthVariant = params.variant === 'plain' ? 'plain' : 'instrumented'
+        const url = verificationUrl(
+          typeof params.url === 'string' && params.url ? params.url : lastOrigin
+        )
         if (ownBackend && !ownBackend.owned) {
           return {
             content: [
@@ -977,66 +990,32 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
             ],
           }
         }
-        if (!ownBackend && !shouldSelfLaunch(config)) {
-          // Legacy MCP-launched persistent: headed switch is the reauth path.
-          await switchBackend('persistent', true, signal)
+        if (params.variant !== 'plain') {
+          const message = await showVerificationPage('persistent', url, signal)
           return {
             content: [
               {
                 type: 'text',
-                text: `A browser window just opened (legacy persistent backend). ${url}: please complete the login there, then tell the agent to continue.`,
+                text:
+                  message +
+                  ' Resume with browser_switch_mode({"mode":"persistent"}) after verification.',
               },
             ],
           }
         }
-        // Spec §7: close headless Chrome cleanly before any headed reauth.
+        const profileDir = persistentProfileDir(config)
         await teardownBackend()
-        const backend = createBackend({
-          config: config ?? {},
-          headed: variant === 'instrumented',
-          sessionId,
-        })
-        ownBackend = backend
-        const reauth = () =>
-          runReauth({
-            backend,
+        const message = await withProfileLock(profileDir, () =>
+          runPlainReauth({
+            profileDir,
             url,
-            variant,
             signal,
             executablePath: config.executablePath,
             chromeArgs: config.chromeArgs,
-            restartBackend: (headed) => backend.restart(headed, signal),
           })
-        const message =
-          variant === 'plain' ? await withProfileLock(backend.profileDir(), reauth) : await reauth()
-        if (variant === 'plain') {
-          // Plain window closed by the human: resume headless automation.
-          const attach = await backend.restart(false, signal)
-          client = createClient(attach)
-          await client.ensureReady(signal)
-          backendInitialized = true
-          config.headless = true
-          return {
-            content: [
-              {
-                type: 'text',
-                text: `${message}\n\nVerification recorded — Automation resumed headless.`,
-              },
-            ],
-          }
-        }
-        client = createClient(backend.attachConfig())
-        await client.ensureReady(signal)
-        backendInitialized = true
-        config.headless = false
-        return {
-          content: [
-            {
-              type: 'text',
-              text: `${message}\n\nAfter verifying, tell the agent to continue; it resumes with browser_switch_mode({"mode": "persistent"}) back to headless.`,
-            },
-          ],
-        }
+        )
+        await switchBackend('persistent', false, signal)
+        return { content: [{ type: 'text', text: message }] }
       },
     })
   }

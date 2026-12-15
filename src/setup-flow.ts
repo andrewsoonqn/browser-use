@@ -25,7 +25,7 @@ import type { PersistentBackend } from './persistent-backend.js'
 import { markBootstrapped } from './persistent-store.js'
 import { DEFAULT_PROFILE_DIR } from './config.js'
 
-export type ReauthVariant = 'instrumented' | 'plain'
+import { correlateNewPage, parseMcpPageList } from './existing-flow.js'
 
 export interface SetupFlowEvents {
   /** Human-facing instruction shown before the setup window opens. */
@@ -43,16 +43,44 @@ export const SETUP_INSTRUCTIONS = [
   "When you're finished, close the Pi Browser window.",
 ].join('\n')
 
-export function reauthInstructions(url: string, variant: ReauthVariant): string {
-  const base =
-    variant === 'plain'
-      ? 'a plain browser window just opened (no automation attached)'
-      : 'a browser window just opened on the Pi profile'
-  return [
-    `Pi needs you to verify your account for ${url}: ${base}.`,
-    'Complete the sign-in / verification step in that window.',
-    'When you are done, close the window (plain variant) or tell the agent to continue.',
-  ].join('\n')
+export function verificationUrl(value?: string): string {
+  if (!value || !URL.canParse(value) || !/^https?:\/\//i.test(value)) {
+    throw new Error('Supply an HTTP or HTTPS URL for verification.')
+  }
+  return new URL(value).href
+}
+
+export async function openVerificationPage(
+  url: string,
+  call: (
+    name: string,
+    params: Record<string, unknown>
+  ) => Promise<{ isError?: boolean; content?: Array<{ text?: string }> }>
+) {
+  const target = verificationUrl(url)
+  async function checked(name: string, params: Record<string, unknown> = {}) {
+    const result = await call(name, params)
+    if (result.isError) throw new Error(`Browser verification failed during ${name}.`)
+    return result
+  }
+  const before = parseMcpPageList(await checked('list_pages'))
+  const opened = parseMcpPageList(await checked('new_page', { url: target, background: false }))
+  const pageId = correlateNewPage(before, opened)
+  if (pageId === undefined) throw new Error('Could not identify the new verification tab.')
+  await checked('select_page', { pageId, bringToFront: true })
+  const result = await checked('list_pages')
+  const pages = parseMcpPageList(result)
+  const selected = result.content
+    ?.map((c) => c.text)
+    .join('\n')
+    .match(/^\s*(\d+):[^\n]*\[selected\]\s*$/m)
+  if (selected && Number(selected[1]) !== pageId)
+    throw new Error('The verification tab was not selected.')
+  const page = pages.find((p) => p.pageId === pageId)
+  if (!page?.url || !/^https?:\/\//i.test(page.url) || !URL.canParse(page.url)) {
+    throw new Error('The verification tab did not load a web page.')
+  }
+  return { ...page, url: page.url }
 }
 
 /**
@@ -96,62 +124,34 @@ export async function runBootstrap(
   return code
 }
 
-export interface ReauthOptions {
-  backend: Pick<PersistentBackend, 'profileDir' | 'restart'>
-  /** Page that needs auth (used for messaging + Variant B navigation hint). */
+export async function runPlainReauth(options: {
+  profileDir: string
   url: string
-  variant?: ReauthVariant
   signal?: AbortSignal
   executablePath?: string
   chromeArgs?: string[]
-  /** Plain-variant launcher (no CDP). Defaults to launchSetupBrowser. */
-  launchPlain?: (options: {
-    userDataDir: string
-    profileDirectory?: string
-    executablePath?: string
-    chromeArgs?: string[]
-    signal?: AbortSignal
-  }) => Promise<number | null>
-  /** Restart the backend headed/headless (Variant B + resume). */
-  restartBackend?: (headed: boolean) => Promise<unknown>
+  launchPlain?: typeof launchSetupBrowser
   events?: SetupFlowEvents
-}
-
-/**
- * Run reauthentication against a stopped backend: the caller must have
- * already shut the headless backend down (or pass a backend whose
- * restartBackend handles it). Variant B restarts headed with CDP and leaves
- * the headed backend running for the handoff; Variant A opens a plain window
- * and waits for close. Returns the user-facing instruction to relay.
- */
-export async function runReauth(options: ReauthOptions): Promise<string> {
+}): Promise<string> {
   options.signal?.throwIfAborted()
-  const variant = options.variant ?? 'instrumented'
-  const profileDir = options.backend.profileDir?.() ?? DEFAULT_PROFILE_DIR
-  const message = reauthInstructions(options.url, variant)
-  options.events?.onReauthNeeded?.(message)
-  if (variant === 'plain') {
-    const launch = options.launchPlain ?? launchSetupBrowser
-    const code = await launch({
-      userDataDir: profileDir,
-      profileDirectory: PI_PROFILE_NAME,
-      executablePath: options.executablePath,
-      chromeArgs: options.chromeArgs,
-      signal: options.signal,
-    })
-    options.signal?.throwIfAborted()
-    if (code !== 0)
-      throw new Error(`Browser verification did not complete successfully (exit ${code}).`)
-  } else {
-    if (options.restartBackend) {
-      await options.restartBackend(true)
-    } else {
-      await options.backend.restart(true)
-    }
-  }
+  const url = verificationUrl(options.url)
+  const launch = options.launchPlain ?? launchSetupBrowser
+  options.events?.onReauthNeeded?.(
+    `Complete verification for ${new URL(url).origin} in Chrome and close the window.`
+  )
+  const code = await launch({
+    userDataDir: options.profileDir,
+    profileDirectory: PI_PROFILE_NAME,
+    url,
+    executablePath: options.executablePath,
+    chromeArgs: options.chromeArgs,
+    signal: options.signal,
+  })
   options.signal?.throwIfAborted()
-  options.events?.onReauthComplete?.(profileDir)
-  return message
+  if (code !== 0)
+    throw new Error(`Browser verification did not complete successfully (exit ${code}).`)
+  options.events?.onReauthComplete?.(options.profileDir)
+  return 'The plain browser closed. Check sign-in status before continuing.'
 }
 
 /**
