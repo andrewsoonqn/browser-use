@@ -13,7 +13,7 @@ const MCP_SYSTEM_ERROR_CODE_PATTERN =
 
 /**
  * MCP tool annotations as declared upstream. The shape matches both the
- * `@modelcontextprotocol/sdk` `Tool.annotations` object and Pi's
+ * `@modelcontextprotocol/sdk` `Tool.annotations` object and Browser Use's
  * `ToolAnnotations`, so the same value serves every host adapter.
  */
 export interface ToolAnnotations {
@@ -92,9 +92,9 @@ function isJavaScriptRuntime(execPath: string): boolean {
 /**
  * Pick the runtime that executes the MCP entrypoint.
  *
- * `process.execPath` is only usable when Pi itself runs on a JS runtime. A
- * compiled standalone Pi binary (e.g. installed via mise) ignores script
- * arguments, so spawning it would silently re-run Pi instead of the MCP
+ * `process.execPath` is only usable when the host runs on a JS runtime. A
+ * compiled standalone host binary (e.g. installed via mise) ignores script
+ * arguments, so spawning it would silently re-run the host instead of the MCP
  * server; in that case fall back to a real runtime from PATH.
  */
 export function resolveNodeCommand(execPath: string, override?: string): string {
@@ -151,7 +151,10 @@ export class DevToolsClient {
     const args = configToArgs(this.config)
     const generation = ++this.generation
     const transport = new StdioClientTransport({
-      command: resolveNodeCommand(process.execPath, process.env.PI_BROWSER_USE_NODE),
+      command: resolveNodeCommand(
+        process.execPath,
+        process.env.BROWSER_USE_NODE ?? process.env.PI_BROWSER_USE_NODE
+      ),
       args: [CHROME_DEVTOOLS_MCP_ENTRYPOINT, ...args],
       stderr: 'pipe',
     })

@@ -42,11 +42,11 @@ export const ISOLATED_PROFILE_REGISTRY = 'identity.pages.json'
 
 /** Every path the host tests care about inside a synthetic home. */
 export function isolatedHomePaths(home) {
-  const defaultProfileDir = join(home, '.pi', 'browser-profile')
+  const defaultProfileDir = join(home, '.local', 'share', 'browser-use', 'profiles', 'general')
   return {
     home,
     defaultProfileDir,
-    artifactDir: join(home, '.pi', 'browser-artifacts'),
+    artifactDir: join(home, '.local', 'share', 'browser-use', 'artifacts'),
     userSettings: join(home, '.pi', 'agent', 'settings.json'),
     projectSettings: join(home, '.pi', 'settings.json'),
     identityProfileDir: join(home, 'identity'),

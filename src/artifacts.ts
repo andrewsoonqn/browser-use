@@ -4,7 +4,7 @@ import { join } from 'node:path'
 export type ArtifactKind = 'screenshot' | 'html'
 
 export function defaultArtifactDir(): string {
-  return join(homedir(), '.pi', 'browser-artifacts')
+  return join(homedir(), '.local', 'share', 'browser-use', 'artifacts')
 }
 
 /** Resolve the destination file: explicit path wins, otherwise a timestamped file in the default dir. */

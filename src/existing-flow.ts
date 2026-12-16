@@ -1,7 +1,7 @@
 /**
  * Existing-mode page opening (spec sections 18-20).
  *
- * Pi-created tabs in the user's Chrome are brokered by the Pi extension
+ * Browser Use-created tabs in the user's Chrome are brokered by the Browser Use extension
  * (see extension/background.js) through the loopback TabBridge, then
  * correlated with MCP's page list — never by "first tab whose URL matches".
  *
@@ -24,16 +24,16 @@ export interface McpPageEntry {
   title?: string
 }
 
-/** URLs Pi opened or navigated to in Existing mode: the only close targets. */
+/** URLs Browser Use opened or navigated to in Existing mode: the only close targets. */
 export function normalizeTabUrl(url: string): string {
   return url.endsWith('/') && url.length > 1 ? url.slice(0, -1) : url
 }
 
-/** Refuse to close Existing-mode tabs Pi did not open (spec 19). */
+/** Refuse to close Existing-mode tabs Browser Use did not open (spec 19). */
 export function checkExistingCloseAllowed(
   entries: McpPageEntry[],
   pageId: number,
-  piOwnedUrls: ReadonlySet<string>
+  ownedUrls: ReadonlySet<string>
 ): { ok: true } | { ok: false; reason: string } {
   const target = entries.find((entry) => entry.pageId === pageId)
   if (!target) {
@@ -43,7 +43,7 @@ export function checkExistingCloseAllowed(
     }
   }
   const url = target.url ?? ''
-  if (url !== '' && (piOwnedUrls.has(url) || piOwnedUrls.has(normalizeTabUrl(url)))) {
+  if (url !== '' && (ownedUrls.has(url) || ownedUrls.has(normalizeTabUrl(url)))) {
     return { ok: true }
   }
   return {

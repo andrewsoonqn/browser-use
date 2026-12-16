@@ -16,7 +16,7 @@ export interface AnnotatedElement {
   text: string
 }
 
-export const ANNOTATE_MARKER = 'data-pi-annotate'
+export const ANNOTATE_MARKER = 'data-browser-use-annotate'
 
 export const INJECT_ANNOTATIONS = `() => {
   document.querySelectorAll('[${ANNOTATE_MARKER}]').forEach((el) => el.remove());

@@ -355,7 +355,7 @@ it('restarts an owned backend after Chrome exits while the host session remains 
 for (const legacy of [false, true]) {
   it(`reauth verifies the requested page in the background (legacy=${legacy})`, async (t) => {
     if (legacy) {
-      const key = 'PI_BROWSER_USE_LEGACY_PERSISTENT'
+      const key = 'BROWSER_USE_LEGACY_PERSISTENT'
       const old = process.env[key]
       process.env[key] = '1'
       t.after(() => {

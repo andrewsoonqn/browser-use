@@ -1,13 +1,13 @@
 /**
  * Shared-backend registry + per-agent page ownership (multi-agent support).
  *
- * Many Pi agents share one Pi-owned Chrome: the first backend writes
+ * Many Browser Use agents share one managed Chrome: the first backend writes
  * `<profile>.backend.json` ({ pid, browserUrl, sessionId, startedAt });
  * latecomers attach to that browserUrl instead of launching a second Chrome
  * (the profile lock still forbids two processes — sharing is by attach).
  *
- * Tab separation is by ownership, not visuals: every page a Pi session opens
- * (or Pi-navigates, in shared modes) is recorded in `<profile>.pages.json`
+ * Tab separation is by ownership, not visuals: every page a Browser Use session opens
+ * (or Browser Use-navigates, in shared modes) is recorded in `<profile>.pages.json`
  * with its owner session. Entries whose owner pid is dead are pruned
  * lazily. The close guard refuses pages owned by another *live* session.
  *
@@ -128,7 +128,7 @@ export function pruneDeadOwners(profileDir: string): OwnedPage[] {
   return live
 }
 
-/** Claim a page for a session (open or Pi-navigate). */
+/** Claim a page for a session (open or Browser Use-navigate). */
 export function claimPage(
   profileDir: string,
   page: McpPageEntry,

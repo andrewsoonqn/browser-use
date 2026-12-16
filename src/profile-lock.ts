@@ -2,7 +2,7 @@
  * Single-process guard for a Chrome user-data directory (spec section 4).
  *
  * Chrome corrupts state when two processes share one user-data-dir, so every
- * Pi-owned launch/shutdown path must hold this lock:
+ * managed launch/shutdown path must hold this lock:
  *
  * ```text
  * one Chrome process <-> one persistent profile
@@ -99,7 +99,7 @@ export interface AcquireLockOptions {
 
 /**
  * Acquire the exclusive lock for `profileDir`. Throws ProfileLockedError when
- * a live Chrome (or another Pi process) holds it.
+ * a live Chrome (or another Browser Use process) holds it.
  */
 export function acquireProfileLock(
   profileDir: string,

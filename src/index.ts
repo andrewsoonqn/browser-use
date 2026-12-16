@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { createBrowserRuntime, type BrowserRuntime } from './runtime.js'
 import { isProjectTrusted, loadConfig } from './settings.js'
@@ -44,7 +47,12 @@ export default function browserUseExtension(pi: ExtensionAPI): void {
   pi.on('session_start', async (_event, context) => {
     await runtime?.stop()
     const config = loadConfig({ cwd: context.cwd, projectTrusted: isProjectTrusted(context) })
-    runtime = createBrowserRuntime({ config, visionEnabled: !!config.visionModel })
+    const legacyProfile = join(homedir(), '.pi', 'browser-profile')
+    runtime = createBrowserRuntime({
+      config,
+      defaultProfileDir: existsSync(legacyProfile) ? legacyProfile : undefined,
+      visionEnabled: !!config.visionModel,
+    })
     for (const tool of await runtime.start()) {
       pi.registerTool({
         ...tool,

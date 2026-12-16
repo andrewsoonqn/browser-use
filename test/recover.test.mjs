@@ -105,8 +105,8 @@ describe('artifacts', () => {
   it('defaults to timestamped files by kind', () => {
     const shot = resolveArtifactTarget('screenshot', undefined)
     const html = resolveArtifactTarget('html', '')
-    assert.match(shot, /browser-artifacts\/page-\d+\.png$/)
-    assert.match(html, /browser-artifacts\/page-\d+\.html$/)
+    assert.match(shot, /artifacts\/page-\d+\.png$/)
+    assert.match(html, /artifacts\/page-\d+\.html$/)
   })
 
   it('picks the first image payload', () => {

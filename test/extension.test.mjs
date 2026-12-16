@@ -14,7 +14,7 @@ describe('existing-mode tab broker extension', () => {
   })
 
   it('targets the exact browser-use group title', () => {
-    assert.match(background, /PI_GROUP_TITLE = 'browser-use'/)
+    assert.match(background, /BROWSER_USE_GROUP_TITLE = 'browser-use'/)
     assert.ok(!background.includes('pi_browser_use'))
   })
 
@@ -30,19 +30,19 @@ describe('existing-mode tab broker extension', () => {
 
   it('queries the group by title instead of persisting group IDs', () => {
     assert.match(background, /tabGroups\.query/)
-    assert.match(background, /title:\s*PI_GROUP_TITLE/)
+    assert.match(background, /title:\s*BROWSER_USE_GROUP_TITLE/)
   })
 
   it('exposes a message handoff so MCP can correlate the exact target', () => {
-    assert.match(background, /pi-open-tab/)
+    assert.match(background, /browser-use-open-tab/)
     assert.match(background, /onMessage/)
   })
 
   it('polls the loopback tab bridge and reports per-token completions', () => {
     assert.match(background, /\/v1\/pending/)
     assert.match(background, /\/v1\/complete/)
-    assert.match(background, /PI_BRIDGE_DEFAULT_URL/)
-    assert.match(background, /piBridgeUrl/)
+    assert.match(background, /BRIDGE_DEFAULT_URL/)
+    assert.match(background, /browserUseBridgeUrl/)
   })
 
   it('declares loopback fetch + storage override permissions', () => {
@@ -55,7 +55,7 @@ describe('existing-mode tab broker extension', () => {
 
   it('wakes a suspended worker via repeating alarm without a persistent timer', () => {
     assert.ok(manifest.permissions.includes('alarms'), 'needs alarms to wake the worker')
-    assert.match(background, /alarms\?\.create\(PI_BRIDGE_ALARM/)
+    assert.match(background, /alarms\?\.create\(BRIDGE_ALARM/)
     assert.match(background, /onAlarm\.addListener/)
     assert.match(background, /periodInMinutes: 1/)
     assert.ok(!background.includes('setInterval('), 'must not keep Chrome alive with a timer')

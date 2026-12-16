@@ -252,7 +252,7 @@ async function probe(stage, termination) {
     const status = await tool('status')
     assert.ok(status.content[0].text.includes(data))
     assert.ok(
-      !existsSync(join(data, 'browser-profile.lock')),
+      !existsSync(join(data, 'profiles', 'general.lock')),
       'discovery/status must not launch Chrome'
     )
     assert.ok(!existsSync(join(home, '.pi')), 'portable runtime must not read/write Pi state')
@@ -265,8 +265,8 @@ async function probe(stage, termination) {
     assert.equal(signal, null, `unclean shutdown (${stderr})`)
     assert.equal(code, 0, stderr)
     assert.equal(stdout, '')
-    assert.ok(!existsSync(join(data, 'browser-profile.lock')))
-    assert.ok(!existsSync(join(data, 'browser-profile.backend.json')))
+    assert.ok(!existsSync(join(data, 'profiles', 'general.lock')))
+    assert.ok(!existsSync(join(data, 'profiles', 'general.backend.json')))
     assert.ok(!existsSync(join(home, '.pi')))
   } finally {
     if (child.exitCode === null && child.signalCode === null) {

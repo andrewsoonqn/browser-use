@@ -7,7 +7,7 @@
  * owns those inside its profile directory.
  *
  * Default location is a sibling of the profile directory:
- * `<profileDir>.meta.json` (e.g. `~/.pi/browser-profile.meta.json`), so a
+ * `<profileDir>.meta.json` (e.g. `~/.local/share/browser-use/profiles/general.meta.json`), so a
  * profile move/rename never orphans its metadata.
  */
 

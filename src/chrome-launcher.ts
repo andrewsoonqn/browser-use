@@ -1,13 +1,13 @@
 /**
- * Pi-owned Chrome process management (spec sections 3 and 4).
+ * managed Chrome process management (spec sections 3 and 4).
  *
- * Normal automation launches Chrome directly with the Pi profile and an
+ * Normal automation launches Chrome directly with the Browser Use profile and an
  * ephemeral loopback remote-debugging port, then MCP attaches via
  * `--browser-url`. This keeps one Chrome process per profile and avoids the
  * default WebDriver launch path where authentication often breaks:
  *
  * ```text
- * Google Chrome --user-data-dir="<pi-profile>"
+ * Google Chrome --user-data-dir="<managed-profile>"
  *   --remote-debugging-port=<ephemeral> [--headless]
  *        ↕
  * chrome-devtools-mcp --browser-url=http://127.0.0.1:<port>
@@ -26,7 +26,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 export interface ChromeLaunchOptions {
   userDataDir: string
-  /** Named profile directory inside userDataDir (e.g. pi-browser-use). */
+  /** Named profile directory inside userDataDir (e.g. general). */
   profileDirectory?: string
   /** Ephemeral loopback port. Allocated automatically when omitted. */
   port?: number
@@ -106,7 +106,7 @@ export function findChromeExecutable(executablePath?: string): string {
 }
 
 /**
- * Chrome is spawned by Pi without quoting, but Windows shells and manual
+ * Chrome is spawned by Browser Use without quoting, but Windows shells and manual
  * launches report `--user-data-dir="C:\\path"`. Normalise so orphan
  * detection matches either form.
  */
@@ -117,7 +117,7 @@ export function stripUserDataDirQuotes(command: string): string {
 }
 
 /**
- * Parse `ps -eo pid,command` output for Pi-managed Chromes on a profile
+ * Parse `ps -eo pid,command` output for managed Chromes on a profile
  * root: processes carrying our user-data-dir AND the named-profile marker.
  * Pure (testable): the ps text is injected.
  */
@@ -485,7 +485,7 @@ async function waitReadyWatchingExit(
 }
 
 /**
- * Launch Pi-owned Chrome. The caller must hold the profile lock
+ * Launch managed Chrome. The caller must hold the profile lock
  * (see `profile-lock.ts`) for `userDataDir` before calling.
  */
 export async function launchChrome(options: ChromeLaunchOptions): Promise<ChromeProcess> {
@@ -560,7 +560,7 @@ function cleanProfileExit(file: string, previousWrite: number | undefined): bool
 }
 
 /**
- * Launch the headed first-run/setup browser (spec section 3): same Pi
+ * Launch the headed first-run/setup browser (spec section 3): same Browser Use
  * profile, no MCP, no Puppeteer, no remote debugging — an ordinary manually
  * launched Chrome. Resolves when the user closes the window.
  */

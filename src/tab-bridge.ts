@@ -1,21 +1,21 @@
 /**
  * Existing-mode tab broker bridge (spec section 18).
  *
- * Pi cannot drive the extension directly, and raw MCP `new_page` calls would
+ * Browser Use cannot drive the extension directly, and raw MCP `new_page` calls would
  * create unmanaged foreground tabs — so tab creation goes through a tiny
  * loopback HTTP bridge the extension polls:
  *
  * ```text
  * Agent → BrowserSession.openPage(url) → ExistingSession
  *   → POST /v1/request {url} → token
- *   → extension polls GET /v1/pending → openPiTab(url) (inactive, grouped)
+ *   → extension polls GET /v1/pending → openManagedTab(url) (inactive, grouped)
  *   → extension POSTs /v1/complete {token, tabId}
- *   → Pi waits for the token, then MCP selects the tab — never activating it
+ *   → Browser Use waits for the token, then MCP selects the tab without activating it
  * ```
  *
  * Correlation is by unique token, never "first tab whose URL matches"
  * (duplicate Gmail/GitHub tabs are common). Requests expire (default 2 min)
- * so a dead extension cannot leak queue entries. Only Pi-owned tabs are
+ * so a dead extension cannot leak queue entries. Only managed tabs are
  * tracked, so session-end cleanup never touches user tabs (spec 19).
  *
  * Security: binds 127.0.0.1 only and rejects non-loopback remotes.
@@ -160,7 +160,7 @@ export class TabBridge {
     throw new Error(`Timed out waiting for the extension to open the tab (token ${token}).`)
   }
 
-  /** Tab IDs Pi created and still owns (session-end cleanup scope). */
+  /** Tab IDs Browser Use created and still owns (session-end cleanup scope). */
   ownedTabIds(): number[] {
     return [...this.completed.values()]
       .filter((c) => c.tabId !== undefined && !c.error)

@@ -2,11 +2,18 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { profileDirectory } from './named-profile.js'
 
-export const DEFAULT_PROFILE_DIR = join(homedir(), '.pi', 'browser-profile')
+export const DEFAULT_PROFILE_DIR = join(
+  homedir(),
+  '.local',
+  'share',
+  'browser-use',
+  'profiles',
+  'general'
+)
 
 export type BrowserSessionMode = 'persistent' | 'isolated' | 'existing'
 
-/** Vision model used by the optional analyze_screenshot tool. Must already exist in Pi's model registry. */
+/** Vision model used by the optional analyze_screenshot tool. Must already exist in the host's model registry. */
 export interface VisionModelConfig {
   provider: string
   model: string
@@ -64,7 +71,7 @@ export interface BrowserUseConfig {
 }
 
 /**
- * Persistent headless by default: Pi-owned profile, no window, never steals
+ * Persistent headless by default: managed profile, no window, never steals
  * focus, no consent popups (log in once via browser_setup, cookies persist).
  * Set sessionMode "isolated" (or mode "fresh") for an anonymous clean room,
  * or "existing" + autoConnect to drive your daily Chrome (intrusive:
@@ -262,7 +269,7 @@ export function configToArgs(config: BrowserUseConfig): string[] {
     !resolved.wsEndpoint &&
     !resolved.autoConnect
   ) {
-    // MCP-launched persistent Chrome must use the same named Pi profile.
+    // MCP-launched persistent Chrome must use the same named profile.
     args.push(
       `--chrome-arg=--profile-directory=${profileDirectory(resolved.userDataDir ?? DEFAULT_PROFILE_DIR)}`
     )

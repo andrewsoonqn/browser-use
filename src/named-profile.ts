@@ -1,11 +1,21 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 
 export const PROFILE_NAME = 'general'
 
-// Keep existing sessions accessible to older clients using the same profile.
+const LEGACY_PROFILE = 'pi-browser-use'
+
+// Resolving command arguments alone must never move a live profile.
 export function profileDirectory(root: string): string {
-  return existsSync(join(root, 'pi-browser-use')) ? 'pi-browser-use' : PROFILE_NAME
+  return existsSync(join(root, LEGACY_PROFILE)) ? LEGACY_PROFILE : PROFILE_NAME
 }
 
 /** Human-visible name in Chrome's profile menu/picker. */
@@ -55,30 +65,62 @@ const SINGLETON_FILES = ['SingletonSocket', 'SingletonLock', 'SingletonCookie']
 
 /** True when an external Chrome currently holds this user-data-dir root. */
 export function isChromeRunningOn(root: string): boolean {
-  return SINGLETON_FILES.some((file) => existsSync(join(root, file)))
+  // On macOS and Linux the lock can be a symlink to a host-pid string.
+  return SINGLETON_FILES.some((file) => lstatSync(join(root, file), { throwIfNoEntry: false }))
 }
 
-function readLastUsed(root: string): string | undefined {
-  try {
-    const state = JSON.parse(readFileSync(join(root, 'Local State'), 'utf8')) as {
-      profile?: { last_used?: unknown }
-    }
-    const lastUsed = state.profile?.last_used
-    return typeof lastUsed === 'string' && lastUsed.length > 0 ? lastUsed : undefined
-  } catch {
-    return undefined
+interface LocalState {
+  profile?: {
+    last_used?: string
+    info_cache?: Record<string, unknown>
+    last_active_profiles?: string[]
+    profiles_order?: string[]
   }
 }
 
-function writeLastUsed(root: string, name: string): void {
+function moveProfile(root: string, source: string, state?: LocalState): void {
+  const from = join(root, source)
+  const target = join(root, PROFILE_NAME)
+  if (!state) {
+    renameSync(from, target)
+    return
+  }
+
+  const profile = (state.profile ??= {})
+  const cache = profile.info_cache
+  if (cache && Object.hasOwn(cache, PROFILE_NAME)) {
+    throw new Error(
+      'The destination profile already has Chrome metadata. Refusing to merge profiles.'
+    )
+  }
+  if (cache && Object.hasOwn(cache, source)) {
+    const entry = cache[source]
+    if (entry && typeof entry === 'object' && 'name' in entry && isGenericName(entry.name)) {
+      entry.name = PROFILE_DISPLAY_NAME
+    }
+    cache[PROFILE_NAME] = entry
+    delete cache[source]
+  }
+  profile.last_used = PROFILE_NAME
+  for (const key of ['last_active_profiles', 'profiles_order'] as const) {
+    if (profile[key]) {
+      profile[key] = profile[key].map((item) => (item === source ? PROFILE_NAME : item))
+    }
+  }
+
   const path = join(root, 'Local State')
+  const temp = path + '.browser-use-' + process.pid
+  writeFileSync(temp, JSON.stringify(state), { flag: 'wx', mode: 0o600 })
   try {
-    const raw = readFileSync(path, 'utf8')
-    const state = JSON.parse(raw) as { profile?: Record<string, unknown> }
-    state.profile = { ...state.profile, last_used: name }
-    writeFileSync(path, JSON.stringify(state))
-  } catch {
-    // Best effort: the explicit launch flag decides anyway.
+    renameSync(from, target)
+    try {
+      renameSync(temp, path)
+    } catch (error) {
+      renameSync(target, from)
+      throw error
+    }
+  } finally {
+    rmSync(temp, { force: true })
   }
 }
 
@@ -93,34 +135,39 @@ export interface NamedProfile {
 
 /**
  * Ensure the managed directory is the live profile. Migrates the current
- * legacy directory (last_used, else Default, else Profile 1) exactly once.
+ * legacy directory before falling back to a standard Chrome profile.
  * The caller must hold the profile lock and Chrome must be stopped.
  */
 export function ensureNamedProfile(root: string): NamedProfile {
-  const name = profileDirectory(root)
+  const name = PROFILE_NAME
   const target = join(root, name)
+  const legacy = join(root, LEGACY_PROFILE)
   if (existsSync(target)) {
-    seedDisplayName(target)
+    if (existsSync(legacy)) {
+      throw new Error(`Both ${legacy} and ${target} exist. Refusing to merge profiles.`)
+    }
+    if (!isChromeRunningOn(root)) seedDisplayName(target)
     return { root, name, migratedFrom: null }
   }
 
-  const candidates = [readLastUsed(root), 'Default', 'Profile 1'].filter(
-    (candidate): candidate is string => typeof candidate === 'string'
-  )
-  const source = candidates.find((candidate) => existsSync(join(root, candidate)))
-
-  if (!source) {
-    // Fresh root: seed the name now before Chrome starts.
-    seedDisplayName(target)
-    return { root, name, migratedFrom: null }
-  }
   if (isChromeRunningOn(root)) {
-    throw new Error(
-      `Chrome is running on ${root}: refusing to migrate ${source} to ${name} while the profile is live.`
-    )
+    throw new Error(`Chrome is running on ${root}: refusing to migrate while the profile is live.`)
   }
-  renameSync(join(root, source), target)
-  writeLastUsed(root, name)
+  const path = join(root, 'Local State')
+  const state: LocalState | undefined = existsSync(path)
+    ? JSON.parse(readFileSync(path, 'utf8'))
+    : undefined
+  const lastUsed = state?.profile?.last_used
+  const candidates = [LEGACY_PROFILE, lastUsed, 'Default', 'Profile 1']
+  const source = candidates.find(
+    (candidate) =>
+      candidate &&
+      candidate !== '.' &&
+      candidate !== '..' &&
+      !/[\\/]/.test(candidate) &&
+      lstatSync(join(root, candidate), { throwIfNoEntry: false })?.isDirectory()
+  )
+  if (source) moveProfile(root, source, state)
   seedDisplayName(target)
-  return { root, name, migratedFrom: source }
+  return { root, name, migratedFrom: source ?? null }
 }

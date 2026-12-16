@@ -1,12 +1,12 @@
 /**
- * Pi-owned Persistent Chrome backend (spec sections 2 and 4).
+ * managed Persistent Chrome backend (spec sections 2 and 4).
  *
- * Normal automation launches Chrome directly with the Pi profile and an
+ * Normal automation launches Chrome directly with the Browser Use profile and an
  * ephemeral loopback remote-debugging port, then MCP attaches via
  * `--browser-url` — instead of asking MCP/Puppeteer to create the browser:
  *
  * ```text
- * Google Chrome --user-data-dir="<pi-profile>"
+ * Google Chrome --user-data-dir="<managed-profile>"
  *   --remote-debugging-port=<ephemeral> [--headless]
  *        ↕
  * chrome-devtools-mcp --browser-url=http://127.0.0.1:<port>
@@ -52,7 +52,7 @@ export interface AttachedClient {
 }
 
 export interface PersistentBackendOptions {
-  /** Resolved Pi config for the persistent profile. */
+  /** Resolved Browser Use config for the persistent profile. */
   config: BrowserUseConfig
   /** Headed (false = headless automation, true = visible fallback/auth). */
   headed?: boolean
@@ -171,7 +171,7 @@ export class PersistentBackend {
   }
 
   /**
-   * Kill leftover Pi-managed Chromes on this profile (crashed sessions).
+   * Kill leftover managed Chromes on this profile (crashed sessions).
    * Only processes carrying our managed flags; skips our own pid and
    * manually opened windows. Injectable runner for tests.
    */
@@ -245,7 +245,7 @@ export class PersistentBackend {
   }
 
   /**
-   * Start Pi-owned Chrome and prepare the MCP attach config. When an
+   * Start managed Chrome and prepare the MCP attach config. When an
    * `attachClient` factory was injected, the client is created here;
    * otherwise the caller builds its DevToolsClient from `attachConfig()`.
    */
@@ -267,7 +267,7 @@ export class PersistentBackend {
     }
     this.lock = profileStart.lock
     try {
-      // Self-healing: reap Pi-managed orphans from crashed sessions before
+      // Self-healing: reap managed orphans from crashed sessions before
       // launching (same user-data-dir + debugging flags, never our pid,
       // never a manually opened window). Best effort, never fatal.
       const reaped = this.reapOrphans(profileDir)
@@ -275,7 +275,7 @@ export class PersistentBackend {
         await new Promise((resolve) => setTimeout(resolve, 2000))
       }
       prepareBrowserProfile({ ...this.options.config, userDataDir: profileDir })
-      // Pin the named Pi profile; migrate legacy layouts once, under lock.
+      // Pin the named profile; migrate legacy layouts once, under lock.
       const profile = ensureNamedProfile(profileDir)
       // Explicit headed wins; otherwise infer from config (headless:false
       // means headed) so direct construction can't silently go headless.
@@ -319,7 +319,7 @@ export class PersistentBackend {
   }
 
   /**
-   * MCP attach config: same session options, but pointed at Pi-owned Chrome
+   * MCP attach config: same session options, but pointed at managed Chrome
    * (or the shared peer's). `userDataDir`/`isolated` are stripped — MCP
    * must attach, not launch.
    */
@@ -411,10 +411,14 @@ export class PersistentBackend {
 }
 
 /**
- * Persistent mode self-launches Pi-owned Chrome (§4) unless the legacy
+ * Persistent mode self-launches managed Chrome (§4) unless the legacy
  * escape hatch is set (MCP launches Chrome itself, pre-Phase-2 behavior).
  */
 export function shouldSelfLaunch(config: BrowserUseConfig): boolean {
-  if (process.env['PI_BROWSER_USE_LEGACY_PERSISTENT'] === '1') return false
+  if (
+    (process.env.BROWSER_USE_LEGACY_PERSISTENT ?? process.env.PI_BROWSER_USE_LEGACY_PERSISTENT) ===
+    '1'
+  )
+    return false
   return !config.browserUrl && !config.wsEndpoint && !config.autoConnect
 }

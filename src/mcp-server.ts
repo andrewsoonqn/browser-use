@@ -105,13 +105,16 @@ export function loadPortableOptions(env: NodeJS.ProcessEnv = process.env): Brows
     }
   }
   mkdirSync(dataDir, { recursive: true, mode: 0o700 })
+  const legacyProfile = join(dataDir, 'browser-profile')
   return {
     config,
-    defaultProfileDir: join(dataDir, 'browser-profile'),
+    defaultProfileDir: existsSync(legacyProfile)
+      ? legacyProfile
+      : join(dataDir, 'profiles', 'general'),
     artifactDir: join(dataDir, 'artifacts'),
     lazyBrowser: true,
     // Other hosts analyze returned screenshot images using their own model.
-    // No implicit Pi credentials, sampling calls, or extra model charges.
+    // No implicit host credentials, sampling calls, or extra model charges.
     visionEnabled: false,
   }
 }

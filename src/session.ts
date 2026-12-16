@@ -1,5 +1,5 @@
 /**
- * Stable internal browser API shared by all Pi browser modes.
+ * Stable internal browser API shared by all Browser Use browser modes.
  *
  * Skills talk to {@link BrowserSession} only. They must never deal with
  * Chrome process flags, profile directories, CDP endpoints, tab-group IDs,

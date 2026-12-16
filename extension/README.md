@@ -14,7 +14,7 @@ opening unmanaged foreground tabs.
 
 The broker polls the loopback tab bridge (`http://127.0.0.1:31973` by
 default, override via `tabBridgePort` in `browser-use` settings plus the
-extension's stored `piBridgeUrl`) for open-tab requests, creates each tab
+extension's stored `browserUseBridgeUrl`) for open-tab requests, creates each tab
 inactive in the `browser-use` group, keeps the group collapsed, and
 reports back per-token so the agent selects the exact tab — never by URL matching.
 Polling is event-driven plus a one-minute alarm; it does not run a persistent
@@ -24,12 +24,11 @@ timer that can keep Chrome alive after its windows are closed.
 
 - `tabs` / `tabGroups` — create inactive tabs, query the group by title,
   enforce `collapsed: true`.
-- `storage` — optional `piBridgeUrl` override.
+- `storage` - optional `browserUseBridgeUrl` override.
 - Loopback host access — bridge polling only; no remote hosts.
 
 ## Notes
 
 - Group IDs are session-scoped: the broker always queries by title and
   recreates the group when absent.
-- The broker never focuses windows or activates tabs; only an explicit
-  `bringToFront` from Pi (user-requested view / auth handoff) does that.
+- The broker never focuses windows or activates tabs. Switch to the tab manually for a sign-in handoff.

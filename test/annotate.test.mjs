@@ -10,9 +10,9 @@ import { diagnose, formatDoctorReport } from '../dist/doctor.js'
 
 describe('annotate', () => {
   it('injects numbered badges and cleans them up', () => {
-    assert.match(INJECT_ANNOTATIONS, /data-pi-annotate/)
+    assert.match(INJECT_ANNOTATIONS, /data-browser-use-annotate/)
     assert.match(INJECT_ANNOTATIONS, /getBoundingClientRect/)
-    assert.match(CLEANUP_ANNOTATIONS, /data-pi-annotate/)
+    assert.match(CLEANUP_ANNOTATIONS, /data-browser-use-annotate/)
   })
 
   it('parses fenced evaluate output into a coordinate map', () => {

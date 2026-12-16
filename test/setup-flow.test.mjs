@@ -1,6 +1,6 @@
 import { describe, it, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -15,7 +15,7 @@ import { loadPersistentMetadata } from '../dist/persistent-store.js'
 describe('runBootstrap', () => {
   let dir
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'pi-bootstrap-'))
+    dir = mkdtempSync(join(tmpdir(), 'browser-bootstrap-'))
   })
   afterEach(() => {
     rmSync(dir, { recursive: true, force: true })
@@ -97,8 +97,12 @@ describe('verification handoff', () => {
     }
   })
 
-  it('plain variant opens a dependency-free window and waits for close', async () => {
-    const backend = makeBackend('/tmp/pi-profile')
+  it('plain variant opens a dependency-free window and waits for close', async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'browser-reauth-'))
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+    mkdirSync(join(dir, 'pi-browser-use'))
+    writeFileSync(join(dir, 'pi-browser-use', 'Cookies'), 'saved')
+    const backend = makeBackend(dir)
     let launched = 0
     const message = await runPlainReauth({
       profileDir: backend.profileDir(),
@@ -106,7 +110,9 @@ describe('verification handoff', () => {
 
       launchPlain: async (options) => {
         launched += 1
-        assert.equal(options.userDataDir, '/tmp/pi-profile')
+        assert.equal(options.userDataDir, dir)
+        assert.equal(options.profileDirectory, 'general')
+        assert.equal(readFileSync(join(dir, options.profileDirectory, 'Cookies'), 'utf8'), 'saved')
         assert.equal(options.url, 'https://example.com/')
         return 0
       },
@@ -156,12 +162,14 @@ it('cancelled or failed bootstrap never marks a profile initialized', async (t) 
   assert.equal(loadPersistentMetadata(profile).initialized, false)
 })
 
-it('plain reauth keeps explicit Chrome settings and does not report failed verification as complete', async () => {
+it('plain reauth keeps explicit Chrome settings and does not report failed verification as complete', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'browser-reauth-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
   const controller = new AbortController()
   let completed = false
   await assert.rejects(
     runPlainReauth({
-      profileDir: '/tmp/browser-fixture',
+      profileDir: dir,
       url: 'https://example.test/',
 
       executablePath: '/tmp/custom-chrome',

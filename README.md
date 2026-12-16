@@ -1,15 +1,17 @@
 # Browser Use
 
-Native Pi extension **and Agent Plugins 1.0 / standalone MCP server**, sharing the same
-curated browser runtime. See [portable installation and configuration](docs/agent-plugins.md).
+Browser Use lets agents work in Chrome through a standalone MCP server, an Agent Plugins 1.0
+package, or a native [Pi](https://pi.dev) extension. All three use the same browser runtime,
+powered by [`chrome-devtools-mcp`](https://github.com/ChromeDevTools/chrome-devtools-mcp).
 
-Opinionated browser-use for the [Pi coding agent](https://pi.dev), powered by [`chrome-devtools-mcp`](https://github.com/ChromeDevTools/chrome-devtools-mcp) — not Playwright.
+This [fork](https://github.com/andrewsoonqn/browser-use/tree/fork) builds on
+[AndrewM-F's original project](https://github.com/AndrewM-F/pi-browser-use).
 
 ## Why this exists
 
-- **Persistent managed browser by default** — self-launched headless Chrome on `~/.pi/browser-profile` (log in once via `browser_setup`); MCP attaches over an ephemeral loopback port. No window, no focus steal, no consent popups.
+- **Persistent managed browser by default** - Sign in once with `browser_setup`. Browser Use runs Chrome headlessly with that profile.
 - **Fresh clean room on request** — `mode: fresh` for anonymous checks; nothing persists.
-- **Concurrent agent sessions** — simultaneous Pi sessions share the one persistent Chrome owner and keep page ownership separate instead of competing for the profile lock.
+- **Concurrent agent sessions** - Sessions using the same managed profile share a Chrome process and saved logins. Each session tracks its own tabs.
 - **Existing-Chrome escape hatch** — `mode: existing` brokers background tabs into the collapsed `browser-use` group via the bundled extension (`extension/`).
 - **CLI-first policy bundled** — `skills/browser-policy` tells agents to prefer `gh` / `wrangler` / APIs and web fetching before driving the browser.
 - **Safer proxying** — `browser_`-prefixed tools, noisy/privileged tools excluded, sensitive network headers redacted, background/focus-safe page defaults.
@@ -18,43 +20,48 @@ Not affiliated with `@amaster.ai/pi-browser-use` or `@narumitw/pi-chrome-devtool
 
 ## Install
 
-```bash
-pi install .
+Use Node.js 24.18 or later, Bun, and Chrome or Chromium. Build the fork from source.
+
+```sh
+git clone --branch fork https://github.com/andrewsoonqn/browser-use.git
+cd browser-use
+bun install --frozen-lockfile
+npm run build
 ```
 
-Requires Node.js `>=24` and Chrome or Chromium stable or newer.
+- **Standalone MCP** - Register `node` as the command and the absolute path to `dist/mcp-server.js` as its argument. The server uses stdio.
+- **Agent Plugins 1.0** - Select the built checkout in your client's local plugin loader. See [installation and configuration](docs/agent-plugins.md).
+- **Pi** - Run `pi install .` from the built checkout. Enable only one adapter per session.
 
 ## Configure
 
-Settings key is `browser-use` in `~/.pi/agent/settings.json` (user) or `.pi/settings.json` (trusted project, wins):
+Standalone MCP uses `~/.local/share/browser-use` for data by default. Set `BROWSER_USE_DATA_DIR` to change the root or `BROWSER_USE_CONFIG` to select an absolute configuration path. Agent Plugins clients supply their own data directory. Run `browser_status` to see the active paths.
+
+For MCP and Agent Plugins, put options directly in `config.json` in the data directory.
 
 ```json
 {
-  "browser-use": {
-    "mode": "persistent",
-    "headed": false,
-    "visionModel": { "provider": "openai", "model": "gpt-4o" }
-  }
+  "mode": "persistent",
+  "headed": false
 }
 ```
 
-`persistent` is already the default; the snippet above pins it explicitly. There is no consent popup in this mode — Chrome's per-session "Allow remote debugging?" gate applies to `existing` only.
-
 | `mode`                 | Behavior                                                                     |
 | ---------------------- | ---------------------------------------------------------------------------- |
-| `persistent` (default) | Pi's own browser: saved profile with your logins (`~/.pi/browser-profile`)   |
+| `persistent` (default) | Managed Chrome with saved logins in `profiles/general` under the data root   |
 | `fresh`                | Isolated clean room, thrown away each session                                |
 | `existing`             | Attach to your running Chrome — consent popup each session, avoid by default |
 
-`headed: true` starts a hidden persistent window on macOS. Fresh mode stays headless; `existing` is always headed. `visionModel` enables `browser_analyze_screenshot`; omit it and the tool stays unregistered.
+`headed: true` starts a hidden persistent window on macOS. Fresh mode stays headless. Existing mode always uses a window and requires Chrome's remote debugging consent.
 
-All browser behavior plus the policy skill in one install; `.pi/settings.json` is purely for overrides.
+### Pi settings
 
-Per-project identity composes: user settings set the default, trusted project settings win per repo. Example — separate agent profiles per project:
+The native extension reads `browser-use` from `~/.pi/agent/settings.json`. A trusted project's `.pi/settings.json` can override individual settings. For example, to isolate a work profile, use the following project settings.
 
-```jsonc
-// ~/Developer/work/.pi/settings.json
-{ "browser-use": { "mode": "persistent", "userDataDir": "~/.pi/browser-profile-work" } }
+```json
+{
+  "browser-use": { "mode": "persistent", "userDataDir": "~/.local/share/browser-use/profiles/work" }
+}
 ```
 
 <details>
@@ -64,33 +71,33 @@ Per-project identity composes: user settings set the default, trusted project se
 
 ### Full option reference (advanced)
 
-| Option                 | Type       | Default    | Description                                                                    |
-| ---------------------- | ---------- | ---------- | ------------------------------------------------------------------------------ |
-| `sessionMode`          | `string`   | `isolated` | `persistent`, `isolated`, or `existing`                                        |
-| `headless`             | `boolean`  | `true`     | No window at all (the only true hide on macOS)                                 |
-| `channel`              | `string`   | —          | `canary`, `dev`, `beta`, `stable`                                              |
-| `browserUrl`           | `string`   | —          | Attach to a running debuggable Chrome via HTTP URL                             |
-| `wsEndpoint`           | `string`   | —          | Attach via DevTools WebSocket endpoint                                         |
-| `executablePath`       | `string`   | —          | Custom Chrome executable                                                       |
-| `viewport`             | `string`   | —          | Initial viewport, e.g. `1280x720`                                              |
-| `userDataDir`          | `string`   | —          | Custom profile dir (persistent mode defaults to `~/.pi/browser-profile`)       |
-| `autoConnect`          | `boolean`  | `false`    | Auto-attach to a local running Chrome (implies `existing`)                     |
-| `tabBridgePort`        | `number`   | `31973`    | Loopback port for the Existing-mode tab-broker bridge (`0` disables it)        |
-| `chromeArgs`           | `string[]` | —          | First-class Chrome flags, forwarded as `--chrome-arg=`                         |
-| `extraArgs`            | `string[]` | —          | Raw escape hatch, forwarded verbatim to `chrome-devtools-mcp`                  |
-| `visionModel`          | `object`   | —          | `{ provider, model }` from Pi's registry; enables `browser_analyze_screenshot` |
-| `allowedUrlPattern`    | `string[]` | —          | Cage navigation to matching URL patterns                                       |
-| `blockedUrlPattern`    | `string[]` | —          | Block matching URL patterns (mutually exclusive with allow)                    |
-| `redactNetworkHeaders` | `boolean`  | `true`     | Strip sensitive headers from network results                                   |
-| `acceptInsecureCerts`  | `boolean`  | `false`    | Ignore self-signed/expired certificates                                        |
+| Option                 | Type       | Default      | Description                                                                   |
+| ---------------------- | ---------- | ------------ | ----------------------------------------------------------------------------- |
+| `sessionMode`          | `string`   | `persistent` | `persistent`, `isolated`, or `existing`                                       |
+| `headless`             | `boolean`  | `true`       | No window at all (the only true hide on macOS)                                |
+| `channel`              | `string`   | -            | `canary`, `dev`, `beta`, `stable`                                             |
+| `browserUrl`           | `string`   | -            | Attach to a running debuggable Chrome via HTTP URL                            |
+| `wsEndpoint`           | `string`   | -            | Attach via DevTools WebSocket endpoint                                        |
+| `executablePath`       | `string`   | -            | Custom Chrome executable                                                      |
+| `viewport`             | `string`   | -            | Initial viewport, e.g. `1280x720`                                             |
+| `userDataDir`          | `string`   | -            | Custom directory for the persistent profile                                   |
+| `autoConnect`          | `boolean`  | `false`      | Auto-attach to a local running Chrome (implies `existing`)                    |
+| `tabBridgePort`        | `number`   | `31973`      | Loopback port for the Existing-mode tab-broker bridge (`0` disables it)       |
+| `chromeArgs`           | `string[]` | -            | First-class Chrome flags, forwarded as `--chrome-arg=`                        |
+| `extraArgs`            | `string[]` | -            | Raw escape hatch, forwarded verbatim to `chrome-devtools-mcp`                 |
+| `visionModel`          | `object`   | -            | `{ provider, model }` from Pi's registry enables `browser_analyze_screenshot` |
+| `allowedUrlPattern`    | `string[]` | -            | Cage navigation to matching URL patterns                                      |
+| `blockedUrlPattern`    | `string[]` | -            | Block matching URL patterns (mutually exclusive with allow)                   |
+| `redactNetworkHeaders` | `boolean`  | `true`       | Strip sensitive headers from network results                                  |
+| `acceptInsecureCerts`  | `boolean`  | `false`      | Ignore self-signed/expired certificates                                       |
 
 </details>
 
 First-class `chromeArgs` only apply when `chrome-devtools-mcp` launches Chrome itself — never with `autoConnect`/`browserUrl`. On macOS `--start-minimized` is ignored; only `headless: true` truly hides the window.
 
-Hosts where `process.execPath` is not a directly executable Node runtime can set `PI_BROWSER_USE_NODE` to the Node command used for the MCP subprocess.
+Hosts where `process.execPath` is not a directly executable Node runtime can set `BROWSER_USE_NODE` to the Node command used for the MCP subprocess.
 
-Persistent mode self-launches managed Chrome and attaches MCP via `browserUrl`. Set `PI_BROWSER_USE_LEGACY_PERSISTENT=1` to restore the pre-Phase-2 behavior (MCP launches Chrome itself).
+Persistent mode self-launches managed Chrome and attaches MCP via `browserUrl`. Set `BROWSER_USE_LEGACY_PERSISTENT=1` to let MCP launch Chrome itself.
 
 ## Tools
 
@@ -98,15 +105,15 @@ Upstream `chrome-devtools-mcp` tools are proxied as `browser_*` (navigation, sna
 
 ### `browser_save_artifact`
 
-Writes a screenshot or the rendered HTML to disk (default `~/.pi/browser-artifacts/`) and returns the path. Prefer it over inline captures for evidence, visual QA, and artifact sharing.
+Writes a screenshot or the rendered HTML to disk (default `~/.local/share/browser-use/artifacts/`) and returns the path. Prefer it over inline captures for evidence, visual QA, and artifact sharing.
 
 With `annotate: true`, screenshots get numbered badges over interactive elements plus a coordinate map for coordinate click tools — badges are removed after capture:
 
-![Annotated screenshot demo](https://raw.githubusercontent.com/AndrewM-F/pi-browser-use/main/docs/assets/annotate-demo.gif)
+![Annotated screenshot demo](https://raw.githubusercontent.com/andrewsoonqn/browser-use/fork/docs/assets/annotate-demo.gif)
 
 ```text
 browser_save_artifact({ "pageId": 1, "kind": "screenshot", "annotate": true })
-# Saved screenshot to ~/.pi/browser-artifacts/page-....png
+# Saved screenshot to ~/.local/share/browser-use/artifacts/page-....png
 # Annotated elements:
 # 1: (342, 49) a "Home"
 # 2: (394, 49) a "Docs"
@@ -115,7 +122,7 @@ browser_save_artifact({ "pageId": 1, "kind": "screenshot", "annotate": true })
 
 ### `browser_switch_mode`
 
-Switch backends without restarting: `fresh` (isolated clean room), `persistent` (managed Chrome on the saved profile with your logins), or `existing` (attach to your running Chrome). Fresh stays headless. For persistent mode, `headed: true` requests a hidden window on macOS. Tabs do not transfer; call `browser_list_pages` after switching. Prefer fresh; escalate to persistent only on login walls. `rememberSite: true` pins the last-visited site's visibility (headless vs headed-background) for next time.
+Switch backends without restarting: `fresh` (isolated clean room), `persistent` (managed Chrome on the saved profile with your logins), or `existing` (attach to your running Chrome). Fresh stays headless. For persistent mode, `headed: true` requests a hidden window on macOS. Tabs do not transfer; call `browser_list_pages` after switching. Use fresh for anonymous checks and persistent for saved logins. `rememberSite: true` pins the last-visited site's visibility (headless vs headed-background) for next time.
 
 ### `browser_setup`
 
@@ -139,7 +146,7 @@ Self-diagnostics: effective mode, backend ownership (managed vs MCP-launched vs 
 
 ### `browser_analyze_screenshot`
 
-Vision analysis for canvas/WebGL scenes and coordinate clicks the accessibility tree cannot describe. Enabled only when `visionModel` is configured (see below); credentials resolve from Pi's model registry automatically.
+Only the native Pi extension offers this tool. Set `visionModel` in Pi settings to analyze canvas or WebGL scenes with a model from the host registry. MCP clients can analyze images from `browser_take_screenshot` with their own models.
 
 ```json
 {
@@ -155,9 +162,9 @@ Call `browser_list_pages` first, then pass its numeric `pageId` to page-scoped t
 
 ## Browser profile
 
-New profiles use the Chrome display name `General` and directory `general`. Existing profiles retain their directory and saved sessions. Custom display names are preserved.
+The default data root contains `profiles/general/`, a dedicated Chrome user data directory. Inside it, Chrome uses the profile folder `general` and display name `General`. Browser Use migrates the legacy profile folder with Chrome stopped, preserving saved sessions and custom display names. Close managed Chrome before upgrading.
 
-On startup the default persistent profile is checked for accessibility. A root-owned or unreadable default (typically from running under `sudo`) is moved aside to `~/.pi/browser-profile.inaccessible-<timestamp>` so Chrome starts fresh instead of showing a preferences dialog. An explicit custom `userDataDir` in the same state fails fast with an ownership remediation hint. Never run the agent (or anything launching this browser) via `sudo`.
+On startup the default persistent profile is checked for accessibility. A root-owned or unreadable default (typically from running under `sudo`) is moved aside to `~/.local/share/browser-use/profiles/general.inaccessible-<timestamp>` so Chrome starts fresh instead of showing a preferences dialog. An explicit custom `userDataDir` in the same state fails fast with an ownership remediation hint. Never run the agent (or anything launching this browser) via `sudo`.
 
 ## Performance
 
@@ -178,16 +185,16 @@ On startup the default persistent profile is checked for accessibility. A root-o
 
 ## Troubleshooting
 
-| Symptom                           | Likely cause                                                                            | Fix                                                                                  |
-| --------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Cannot find the verification page | Managed windows start hidden                                                            | Switch to Chrome and select the verification tab manually.                           |
-| `--chrome-arg` has no effect      | Attached session (`autoConnect`/`browserUrl`) — flags only apply to MCP-launched Chrome | Move to `isolated`/`persistent` mode                                                 |
-| Login wall / Turnstile loop       | Bot check needs a human                                                                 | Solve once in the persistent profile, then continue; never retry-loop a challenge    |
-| `profile is already in use`       | A peer stayed in startup too long, or a non-Pi process holds the profile lock           | Retry after the owner finishes; check for a stuck session before using separate dirs |
-| Stale uid errors                  | Page re-rendered after your snapshot                                                    | Take a fresh snapshot; ids invalidate on every action                                |
-| Vision tool missing               | No `visionModel` configured                                                             | Add it; otherwise use tree uids, or the global `vision` skill for vision-less models |
-| "Allow remote debugging?" popup   | Chrome 144+ consent gate for MCP auto-attach in Existing mode                           | Click Allow (once per Pi session); persistent mode never triggers it                 |
-| Pi tab closed the wrong tab       | Page IDs shift when tabs close — fixed                                                  | Existing `close_page` now refuses tabs Pi didn't open unless `force: true`           |
+| Symptom                           | Likely cause                                                                            | Fix                                                                               |
+| --------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Cannot find the verification page | Managed windows start hidden                                                            | Switch to Chrome and select the verification tab manually.                        |
+| `--chrome-arg` has no effect      | Attached session (`autoConnect`/`browserUrl`) - flags only apply to MCP-launched Chrome | Move to `isolated`/`persistent` mode                                              |
+| Login wall / Turnstile loop       | Bot check needs a human                                                                 | Solve once in the persistent profile, then continue; never retry-loop a challenge |
+| `profile is already in use`       | A peer is starting, or setup or plain reauthentication holds the profile lock           | Finish verification and close the setup window, or wait for startup to complete   |
+| Stale uid errors                  | Page re-rendered after your snapshot                                                    | Take a fresh snapshot; ids invalidate on every action                             |
+| Vision tool missing               | MCP host or missing Pi `visionModel`                                                    | Use the host vision capability or configure the native Pi extension               |
+| "Allow remote debugging?" popup   | Chrome 144+ consent gate for MCP auto-attach in Existing mode                           | Click Allow (once per session); persistent mode never triggers it                 |
+| Cannot close an existing tab      | The current session did not open the tab                                                | Use `force: true` only with explicit permission for that tab                      |
 
 ## License
 

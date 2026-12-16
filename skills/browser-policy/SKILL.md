@@ -5,7 +5,7 @@ description: "Browser-use policy for agents. Use before any browser_* tool call.
 
 # Browser Policy
 
-These policies apply to native Pi and portable Agent Plugins/MCP hosts. Call
+These policies apply to all Browser Use hosts. Call
 `browser_status` for this instance's profile and artifact paths; never infer
 them from another client. Authentication does not transfer between profiles.
 
@@ -14,7 +14,7 @@ them from another client. Authentication does not transfer between profiles.
 ## Decision order
 
 1. **CLI/API first** — `gh` for GitHub, `wrangler` / Cloudflare API for Cloudflare, repo scripts for local apps. Reviewable, deterministic, no windows.
-2. **Read-only web** — `pi-web-access` / `fetch_content` for docs and page content. No login, no focus steal.
+2. **Read-only web** - Use the host's web search or fetch tools for public docs and page content.
 3. **Browser to act** — only for dashboard-only toggles with no API, or visual "does it render?" checks.
 
 ## Session modes

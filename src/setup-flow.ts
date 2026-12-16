@@ -1,7 +1,7 @@
 /**
  * Persistent bootstrap and reauthentication flows (spec sections 3 and 7).
  *
- * Bootstrap (first run): launch a real headed Chrome on the Pi profile with
+ * Bootstrap (first run): launch a real headed Chrome on the managed profile with
  * no MCP/Puppeteer/CDP — an ordinary manually launched browser. The user
  * signs into Chrome/Google and any sites, completes 2FA/passkeys/SSO, then
  * closes the window. Close means SETUP_HEADFUL → READY; it initializes the
@@ -10,7 +10,7 @@
  *
  * Reauthentication: when a skill raises BrowserAuthRequired, shut the
  * headless backend down cleanly, then reauth in one of two variants:
- * - Variant B (default): Pi-owned headed Chrome *with* CDP, so Pi can
+ * - Variant B (default): managed headed Chrome *with* CDP to
  *   navigate to the login page before handing control to the user.
  * - Variant A (fallback): plain headed Chrome with no MCP/CDP, for login
  *   providers that reject instrumented browsers.
@@ -20,7 +20,7 @@
  */
 
 import { launchSetupBrowser } from './chrome-launcher.js'
-import { ensureNamedProfile, profileDirectory } from './named-profile.js'
+import { ensureNamedProfile } from './named-profile.js'
 import type { PersistentBackend } from './persistent-backend.js'
 import { markBootstrapped } from './persistent-store.js'
 import { DEFAULT_PROFILE_DIR } from './config.js'
@@ -133,7 +133,7 @@ export async function runPlainReauth(options: {
   )
   const code = await launch({
     userDataDir: options.profileDir,
-    profileDirectory: profileDirectory(options.profileDir),
+    profileDirectory: ensureNamedProfile(options.profileDir).name,
     url,
     executablePath: options.executablePath,
     chromeArgs: options.chromeArgs,

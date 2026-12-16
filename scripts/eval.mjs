@@ -838,7 +838,7 @@ export async function runEvaluation(options, deps = {}) {
   }
   const report = {
     schemaVersion: 1,
-    harness: 'pi-browser-use-task-eval',
+    harness: 'browser-use-task-eval',
     generatedAt: new Date().toISOString(),
     revision: process.env.GIT_COMMIT ?? process.env.GITHUB_SHA ?? gitRevision() ?? 'unknown',
     dependencyHash: dependencyHash(),

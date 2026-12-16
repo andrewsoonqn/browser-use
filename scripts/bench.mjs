@@ -1,5 +1,5 @@
 /**
- * Latency benchmark for pi-browser-use tool calls.
+ * Latency benchmark for browser-use tool calls.
  *
  * Adapted from vercel-labs/agent-browser's benchmark scenarios: identical
  * operation set (navigate, snapshot, screenshot, evaluate, click, fill,
@@ -163,7 +163,7 @@ if (json) {
     )
   )
 } else {
-  console.log(`\npi-browser-use bench (${iterations} iterations, headless: ${headless})`)
+  console.log(`\nbrowser-use bench (${iterations} iterations, headless: ${headless})`)
   console.log(`startup: ${Math.round(startupMs)} ms`)
   if (processTreeRss !== undefined) {
     console.log(`process tree RSS: ${Math.round(processTreeRss / 1024 / 1024)} MiB`)

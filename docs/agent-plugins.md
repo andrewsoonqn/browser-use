@@ -1,12 +1,8 @@
 # Agent Plugins 1.0
 
-One browser runtime, two host adapters: native Pi and a portable stdio MCP server.
+Browser Use runs as a standalone stdio MCP server, an Agent Plugins 1.0 package, or a native Pi extension.
 
 ## Installation and distribution
-
-Install the native Pi adapter from the built checkout with `pi install .`. It loads `dist/index.js`,
-uses Pi's trusted settings, and retains `~/.pi/browser-profile` and `~/.pi/browser-artifacts`.
-Do not enable both adapters in the same Pi session; that would register duplicate tools.
 
 For a client supporting **Agent Plugins 1.0 and local stdio MCP**, install this npm
 package into a user-controlled directory, then use that client's local-plugin
@@ -28,11 +24,15 @@ Bun, and pnpm default). Only a peer-skipping install such as
 explicit `npm install typebox`. Pi's managed install skips peers on purpose: the
 extension loader resolves `typebox` to Pi's own copy.
 
-To test an unpublished branch, use `npm ci && npm run build` in the checkout and
+To test the [fork](https://github.com/andrewsoonqn/browser-use/tree/fork), use `bun install --frozen-lockfile && npm run build` in the checkout and
 load that directory. The manifest starts `node ${PLUGIN_ROOT}/dist/mcp-server.js`;
 there is no install-time shell hook, network package download, or hidden Pi dependency
 in that command. Clients without local-plugin loading can register the same script
 as an ordinary stdio MCP server and load the bundled skills separately.
+
+For Pi, run `pi install .` in the built checkout. The native adapter loads `dist/index.js`
+and reads Pi's trusted settings. It can reuse an existing `~/.pi/browser-profile` directory.
+Enabling both adapters in the same session registers duplicate tools.
 
 Chrome/Chromium must be installed. Tool discovery and `browser_status` do not launch
 Chrome, open a login window, or require a signed-in profile. The first browser action
@@ -62,18 +62,17 @@ The data layout is:
 ```text
 PLUGIN_DATA/
   config.json
-  browser-profile/           # General profile, cookies and site sessions
-  browser-profile.*          # existing lock, metadata, preferences, ownership/advert files
+  profiles/general/         # Chrome user data, including the General profile
+  profiles/general.*        # lock, metadata, preferences and session ownership
   artifacts/                # default screenshot and HTML destination
 ```
 
 The plugin root can be read-only after dependencies and build output are installed.
-`browser_status` reports the actual profile and artifact paths; skills must use those
-paths rather than assume `~/.pi`. Each client's plugin data is separate by default:
-signing into one client does not authenticate another client's browser.
+`browser_status` reports the active profile and artifact paths. Clients using the same managed profile share its sign-ins. Use distinct `userDataDir` values to keep accounts separate.
 
 For standalone MCP, set `BROWSER_USE_DATA_DIR` explicitly. Without it the server
-uses `PLUGIN_DATA`, then `~/.local/share/browser-use`. Existing data directories and legacy `PI_BROWSER_USE_*` overrides remain supported.
+uses `PLUGIN_DATA`, then `~/.local/share/browser-use`. Existing installations retain the old data root and `browser-profile/` if present.
+Legacy `PI_BROWSER_USE_*` variables still work. Prefer `BROWSER_USE_*` for new configurations.
 `BROWSER_USE_CONFIG` optionally selects a different **absolute** configuration
 file; an explicitly selected missing file is an error.
 
@@ -104,7 +103,7 @@ still relies on the existing orphan-recovery mechanism. Profile locks cannot be
 reclaimed from a live owner merely because their timestamps are old.
 
 Existing mode remains explicit and human-authorized. Background grouped tabs require
-the bundled Chrome extension in `extension/`, just as in native Pi. The loopback tab
+the bundled Chrome extension in `extension/`. The loopback tab
 bridge is not a hosted service. Multiple simultaneous Existing-mode runtimes need
 coordinated bridge ports/extension configuration; this migration does not implement
 a shared bridge broker.
@@ -121,7 +120,7 @@ Use `browser_reauth` for later verification, including `variant: plain` for a pr
 that rejects instrumented sign-in. Human setup can exceed a client's default tool
 request timeout; increase that timeout in the host before starting. Cancellation or
 a nonzero browser exit does not mark setup/verification successful. Never copy daily
-Chrome profiles, cookies, passwords or Pi credentials into a plugin installation.
+Chrome profiles, cookies, passwords or host credentials into a plugin installation.
 
 ## Validation and release
 

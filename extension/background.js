@@ -1,5 +1,5 @@
 /**
- * Pi Existing-mode tab broker (spec sections 14-18).
+ * Browser Use Existing-mode tab broker (spec sections 14-18).
  *
  * All agent-created tabs in the user's own Chrome must:
  *   1. open inactive (active: false — never focus the browser),
@@ -12,7 +12,7 @@
  * always queried by title and recreated when absent — never persisted.
  */
 
-const PI_GROUP_TITLE = 'browser-use'
+const BROWSER_USE_GROUP_TITLE = 'browser-use'
 
 /**
  * Prefer the user's last-focused normal window without focusing anything.
@@ -39,10 +39,10 @@ async function getTargetNormalWindow() {
 }
 
 /**
- * Create one Pi tab: inactive, grouped, group collapsed afterwards so the
+ * Create one Browser Use tab: inactive, grouped, group collapsed afterwards so the
  * collapse state is deterministic even if the user expanded the group.
  */
-async function openPiTab(url) {
+async function openManagedTab(url) {
   const targetWindow = await getTargetNormalWindow()
 
   const tab = await chrome.tabs.create({
@@ -56,7 +56,7 @@ async function openPiTab(url) {
   }
 
   const groups = await chrome.tabGroups.query({
-    title: PI_GROUP_TITLE,
+    title: BROWSER_USE_GROUP_TITLE,
     windowId: targetWindow.id,
   })
 
@@ -72,7 +72,7 @@ async function openPiTab(url) {
   }
 
   await chrome.tabGroups.update(groupId, {
-    title: PI_GROUP_TITLE,
+    title: BROWSER_USE_GROUP_TITLE,
     collapsed: true,
   })
 
@@ -81,15 +81,19 @@ async function openPiTab(url) {
 
 /**
  * Message contract for the ExistingSession handoff (spec section 18):
- *   { type: 'pi-open-tab', url, token? } -> { ok: true, tabId, windowId, token? }
- * The optional token lets Pi correlate the exact target without relying on
+ *   { type: 'browser-use-open-tab', url, token? } -> { ok: true, tabId, windowId, token? }
+ * The optional token lets Browser Use correlate the exact target without relying on
  * "first tab whose URL matches" (duplicate URLs are common).
  */
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (!message || message.type !== 'pi-open-tab' || typeof message.url !== 'string') {
+  if (
+    !message ||
+    !['browser-use-open-tab', 'pi-open-tab'].includes(message.type) ||
+    typeof message.url !== 'string'
+  ) {
     return false
   }
-  openPiTab(message.url)
+  openManagedTab(message.url)
     .then((tab) =>
       sendResponse({
         ok: true,
@@ -101,23 +105,24 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     .catch((error) =>
       sendResponse({ ok: false, error: String(error && error.message ? error.message : error) })
     )
-  // Poll now: a direct message means Pi is waiting on the bridge too.
+  // Poll now: a direct message means Browser Use is waiting on the bridge too.
   void pollBridgeOnce().catch(() => {})
   return true
 })
 
 /**
- * Loopback bridge poller: Pi's tab-bridge server queues open-tab requests
+ * Loopback bridge poller: Browser Use's tab-bridge server queues open-tab requests
  * at GET /v1/pending and accepts per-token reports at POST /v1/complete.
  * The bridge URL override lives in local storage (default loopback port).
  */
-const PI_BRIDGE_DEFAULT_URL = 'http://127.0.0.1:31973'
-let piBridgeUrlOverride = null
+const BRIDGE_DEFAULT_URL = 'http://127.0.0.1:31973'
+let browserUseBridgeUrlOverride = null
 
 try {
-  chrome.storage?.local.get('piBridgeUrl', (stored) => {
-    if (stored && typeof stored.piBridgeUrl === 'string' && stored.piBridgeUrl.length > 0) {
-      piBridgeUrlOverride = stored.piBridgeUrl
+  chrome.storage?.local.get(['browserUseBridgeUrl', 'piBridgeUrl'], (stored) => {
+    const url = stored?.browserUseBridgeUrl ?? stored?.piBridgeUrl
+    if (typeof url === 'string' && url.length > 0) {
+      browserUseBridgeUrlOverride = url
     }
   })
 } catch {
@@ -125,7 +130,7 @@ try {
 }
 
 async function pollBridgeOnce() {
-  const base = piBridgeUrlOverride ?? PI_BRIDGE_DEFAULT_URL
+  const base = browserUseBridgeUrlOverride ?? BRIDGE_DEFAULT_URL
   let pending
   try {
     const response = await fetch(`${base}/v1/pending`)
@@ -138,7 +143,7 @@ async function pollBridgeOnce() {
   for (const request of requests) {
     if (!request || typeof request.url !== 'string' || typeof request.token !== 'string') continue
     try {
-      const tab = await openPiTab(request.url)
+      const tab = await openManagedTab(request.url)
       await fetch(`${base}/v1/complete`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -155,7 +160,7 @@ async function pollBridgeOnce() {
           }),
         })
       } catch {
-        // The completion report is best-effort; Pi times out and fails
+        // The completion report is best-effort; Browser Use times out and fails
         // clearly rather than opening an unmanaged tab.
       }
     }
@@ -169,11 +174,11 @@ async function pollBridgeOnce() {
  * least every minute (safe floor for the alarm cadence). Re-created on every
  * startup since alarm persistence across restarts is not guaranteed.
  */
-const PI_BRIDGE_ALARM = 'pi-bridge-poll'
+const BRIDGE_ALARM = 'browser-use-bridge-poll'
 try {
-  chrome.alarms?.create(PI_BRIDGE_ALARM, { periodInMinutes: 1 })
+  chrome.alarms?.create(BRIDGE_ALARM, { periodInMinutes: 1 })
   chrome.alarms?.onAlarm.addListener((alarm) => {
-    if (alarm && alarm.name === PI_BRIDGE_ALARM) void pollBridgeOnce().catch(() => {})
+    if (alarm && alarm.name === BRIDGE_ALARM) void pollBridgeOnce().catch(() => {})
   })
 } catch {
   // Alarms unavailable: the interval poll remains the only trigger.

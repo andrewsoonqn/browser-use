@@ -7,7 +7,7 @@ describe('resolveConfig', () => {
     const resolved = resolveConfig({})
     assert.equal(resolved.sessionMode, 'persistent')
     assert.equal(resolved.headless, true)
-    assert.match(resolved.userDataDir ?? '', /browser-profile$/)
+    assert.match(resolved.userDataDir ?? '', /general$/)
     assert.equal(resolved.redactNetworkHeaders, true)
     assert.equal(resolved.usageStatistics, false)
   })
@@ -18,7 +18,7 @@ describe('resolveConfig', () => {
 
   it('persistent mode falls back to the shared profile', () => {
     const resolved = resolveConfig({ sessionMode: 'persistent' })
-    assert.match(resolved.userDataDir ?? '', /browser-profile$/)
+    assert.match(resolved.userDataDir ?? '', /general$/)
   })
 
   it('rejects mutually exclusive url patterns', () => {

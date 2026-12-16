@@ -11,15 +11,15 @@ import { parseNpmPackJson } from '../scripts/pack-output.mjs'
  * documented pre-12 bare-array form. Both must parse to the same artifact.
  */
 const artifact = {
-  id: 'pi-browser-use@0.12.14',
-  name: 'pi-browser-use',
+  id: 'browser-use@0.12.14',
+  name: 'browser-use',
   version: '0.12.14',
   size: 66436,
   unpackedSize: 243623,
   shasum: 'cdb8b83d31b54a7e41cd2fa458feed4cd2395433',
   integrity:
     'sha512-IXvkGNqpie7spQEf8D5P/to9xKK5n/dAX2YzwvrHnw98EEPNvovnByqX17DFEExLaNMMyaKYh5kzY2FnH8lLQw==',
-  filename: 'pi-browser-use-0.12.14.tgz',
+  filename: 'browser-use-0.12.14.tgz',
   files: [
     { path: 'LICENSE', size: 1068, mode: 420 },
     { path: 'dist/index.js', size: 2662, mode: 420 },
@@ -30,15 +30,15 @@ const artifact = {
 }
 
 // npm 12+: object keyed by package name.
-const npm12Json = JSON.stringify({ 'pi-browser-use': artifact })
+const npm12Json = JSON.stringify({ 'browser-use': artifact })
 // npm < 12: bare array of artifacts.
 const legacyJson = JSON.stringify([artifact])
 
 describe('parseNpmPackJson', () => {
   it('parses the npm12 package-name-keyed object form', () => {
     const parsed = parseNpmPackJson(npm12Json, 'npm pack')
-    assert.equal(parsed.name, 'pi-browser-use')
-    assert.equal(parsed.filename, 'pi-browser-use-0.12.14.tgz')
+    assert.equal(parsed.name, 'browser-use')
+    assert.equal(parsed.filename, 'browser-use-0.12.14.tgz')
     assert.equal(parsed.size, 66436)
     assert.equal(parsed.unpackedSize, 243623)
     assert.equal(parsed.entryCount, 68)
@@ -50,8 +50,8 @@ describe('parseNpmPackJson', () => {
 
   it('parses the legacy bare-array form', () => {
     const parsed = parseNpmPackJson(legacyJson, 'npm pack')
-    assert.equal(parsed.name, 'pi-browser-use')
-    assert.equal(parsed.filename, 'pi-browser-use-0.12.14.tgz')
+    assert.equal(parsed.name, 'browser-use')
+    assert.equal(parsed.filename, 'browser-use-0.12.14.tgz')
     assert.equal(parsed.entryCount, 68)
   })
 
@@ -68,7 +68,7 @@ describe('parseNpmPackJson', () => {
 
   it('rejects a top-level scalar', () => {
     assert.throws(
-      () => parseNpmPackJson('"pi-browser-use"', 'npm pack'),
+      () => parseNpmPackJson('"browser-use"', 'npm pack'),
       /must be an array or an object/
     )
   })
@@ -97,7 +97,7 @@ describe('parseNpmPackJson', () => {
 
   it('rejects an artifact that is not an object', () => {
     assert.throws(
-      () => parseNpmPackJson('["pi-browser-use"]', 'npm pack'),
+      () => parseNpmPackJson('["browser-use"]', 'npm pack'),
       /artifact must be an object/
     )
   })
@@ -232,7 +232,7 @@ describe('parseNpmPackJson pack metrics', () => {
   })
 
   it('applies the metric checks to both npm pack envelopes', () => {
-    const broken = { 'pi-browser-use': { ...artifact, entryCount: '68' } }
+    const broken = { 'browser-use': { ...artifact, entryCount: '68' } }
     assert.throws(
       () => parseNpmPackJson(JSON.stringify(broken), 'npm pack'),
       /artifact\.entryCount must be a finite non-negative number/

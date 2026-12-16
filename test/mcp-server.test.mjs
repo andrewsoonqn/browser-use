@@ -57,7 +57,7 @@ it('portable config uses client data and never imports Pi/project settings', (t)
   writeFileSync(join(cwd, 'settings.json'), '{"pi-browser-use":{"mode":"existing"}}')
   const options = loadPortableOptions({ PLUGIN_DATA: dir })
   assert.deepEqual(options.config, {})
-  assert.equal(options.defaultProfileDir, join(dir, 'browser-profile'))
+  assert.equal(options.defaultProfileDir, join(dir, 'profiles', 'general'))
   assert.equal(options.artifactDir, join(dir, 'artifacts'))
   assert.equal(options.lazyBrowser, true)
   assert.equal(options.visionEnabled, false)
@@ -265,4 +265,21 @@ it('Agent Plugins manifests, release metadata and all skills follow the portable
     const description = JSON.parse(fields.description)
     assert.ok(description.length > 0 && description.length <= 1024)
   }
+})
+
+it('prefers Browser Use settings and retains existing portable profiles', (t) => {
+  const dir = temp(t)
+  const file = join(dir, 'new.json')
+  writeFileSync(file, '{"headed":true}')
+  const env = {
+    BROWSER_USE_DATA_DIR: dir,
+    BROWSER_USE_CONFIG: file,
+    PI_BROWSER_USE_DATA_DIR: join(dir, 'old'),
+    PI_BROWSER_USE_CONFIG: 'unused',
+  }
+  const current = loadPortableOptions(env)
+  assert.equal(current.config.headed, true)
+  assert.equal(current.defaultProfileDir, join(dir, 'profiles', 'general'))
+  mkdirSync(join(dir, 'browser-profile'))
+  assert.equal(loadPortableOptions(env).defaultProfileDir, join(dir, 'browser-profile'))
 })

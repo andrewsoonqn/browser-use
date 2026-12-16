@@ -107,7 +107,7 @@ const EXCLUDED_TOOLS = new Set([
   'uninstall_extension',
 ])
 
-/** Host-independent tool contract; Pi and MCP adapt only at their boundaries. */
+/** Host-independent tool contract; Native and MCP hosts adapt only at their boundaries. */
 export type VisionCaller = Parameters<typeof handleAnalyzeScreenshot>[1]
 export interface BrowserToolContext {
   callVision?: VisionCaller
@@ -136,7 +136,7 @@ export interface BrowserRuntimeOptions {
   defaultProfileDir?: string
   artifactDir?: string
   visionEnabled?: boolean
-  /** Discover tools without launching Chrome. Native Pi keeps eager startup. */
+  /** Discover tools without launching Chrome. The native adapter keeps eager startup. */
   lazyBrowser?: boolean
   createClient?: (config: BrowserUseConfig) => BrowserClient
   createBackend?: (options: PersistentBackendOptions) => BrowserBackend
@@ -184,7 +184,7 @@ function toToolContent(
   return result.isError ? { content, isError: true as const } : { content }
 }
 
-/** Shared browser lifecycle, policy, tools, and ownership. No Pi host is required. */
+/** Shared browser lifecycle, policy, tools, and ownership. No specific host is required. */
 export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
   const defaultProfileDir = options.defaultProfileDir ?? DEFAULT_PROFILE_DIR
   const artifactDir = options.artifactDir ?? defaultArtifactDir()
@@ -302,7 +302,7 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
    * Rebuild the backend for a mode switch. Shared by the switch tool and
    * automatic escalation so both paths behave identically. Persistent
    * self-launches Plugin-owned Chrome (MCP attaches via browserUrl) unless
-   * PI_BROWSER_USE_LEGACY_PERSISTENT=1. A per-origin headed-background pin
+   * BROWSER_USE_LEGACY_PERSISTENT=1. A per-origin headed-background pin
    * wins over a headless request so one headless-hostile site never
    * downgrades every site.
    */
@@ -444,7 +444,7 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
   async function ensureConnected(signal?: AbortSignal) {
     signal?.throwIfAborted()
     try {
-      // A user can close the Pi-owned headed window, or Chrome can exit on
+      // A user can close the managed headed window, or Chrome can exit on
       // its own, while the host session remains alive. Do not reconnect an
       // MCP client to the dead port; let the backend release/reacquire its
       // profile ownership and launch a fresh browser instead.
@@ -566,7 +566,7 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
               }
             }
           }
-          // Never close another session's tabs: Existing mode checks Pi URL
+          // Never close another session's tabs: Existing mode checks Browser Use URL
           // ownership (spec 19); a shared persistent backend checks the page
           // registry instead. Both yield to explicit force:true.
           if (originalName === 'close_page') {
@@ -1106,7 +1106,7 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions = {}) {
           config ?? {},
           async () => (await client!.listAllTools(signal)).map((tool) => tool.name),
           {
-            backend: ownBackend ? (ownBackend.owned ? 'pi-owned' : 'shared') : undefined,
+            backend: ownBackend ? (ownBackend.owned ? 'managed' : 'shared') : undefined,
             bridgeUrl: bridge?.baseUrl() ?? null,
             peers,
           }

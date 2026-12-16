@@ -1,6 +1,6 @@
 import { describe, it, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ensureNamedProfile, isChromeRunningOn, PROFILE_NAME } from '../dist/named-profile.js'
@@ -8,7 +8,7 @@ import { ensureNamedProfile, isChromeRunningOn, PROFILE_NAME } from '../dist/nam
 describe('named profile', () => {
   let dir
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'pi-named-'))
+    dir = mkdtempSync(join(tmpdir(), 'browser-named-'))
   })
   afterEach(() => {
     rmSync(dir, { recursive: true, force: true })
@@ -29,14 +29,86 @@ describe('named profile', () => {
     mkdirSync(legacy)
     writeFileSync(join(legacy, 'Cookies'), 'saved')
     writeFileSync(join(legacy, 'Preferences'), JSON.stringify({ profile: { name: 'Pi Browser' } }))
+    const state = join(dir, 'Local State')
+    writeFileSync(
+      state,
+      JSON.stringify({ profile: { info_cache: { 'pi-browser-use': { name: 'Pi Browser' } } } })
+    )
     const profile = ensureNamedProfile(dir)
-    assert.equal(profile.name, 'pi-browser-use')
+    assert.equal(JSON.parse(readFileSync(state, 'utf8')).profile.info_cache.general.name, 'General')
+    assert.equal(profile.name, 'general')
+    assert.equal(profile.migratedFrom, 'pi-browser-use')
     assert.equal(readFileSync(join(dir, profile.name, 'Cookies'), 'utf8'), 'saved')
     assert.equal(
-      JSON.parse(readFileSync(join(legacy, 'Preferences'), 'utf8')).profile.name,
+      JSON.parse(readFileSync(join(dir, profile.name, 'Preferences'), 'utf8')).profile.name,
       'General'
     )
   })
+
+  it('moves Chrome profile references once without replacing other metadata', () => {
+    const old = 'pi-browser-use'
+    mkdirSync(join(dir, old))
+    mkdirSync(join(dir, 'Default'))
+    const state = join(dir, 'Local State')
+    const other = { name: 'Other' }
+    const account = { name: 'Work', avatar_icon: 'example' }
+    writeFileSync(
+      state,
+      JSON.stringify({
+        unrelated: old,
+        profile: {
+          last_used: 'Default',
+          info_cache: { [old]: account, Default: other },
+          last_active_profiles: [old],
+          profiles_order: ['Default', old],
+        },
+      })
+    )
+    assert.equal(ensureNamedProfile(dir).migratedFrom, old)
+    assert.equal(ensureNamedProfile(dir).migratedFrom, null)
+    assert.deepEqual(JSON.parse(readFileSync(state, 'utf8')), {
+      unrelated: old,
+      profile: {
+        last_used: 'general',
+        info_cache: { general: account, Default: other },
+        last_active_profiles: ['general'],
+        profiles_order: ['Default', 'general'],
+      },
+    })
+  })
+
+  it('refuses to merge two managed profiles', () => {
+    for (const name of ['general', 'pi-browser-use']) {
+      mkdirSync(join(dir, name))
+      writeFileSync(join(dir, name, 'Cookies'), name)
+    }
+    assert.throws(() => ensureNamedProfile(dir), /Refusing to merge/)
+    for (const name of ['general', 'pi-browser-use']) {
+      assert.equal(readFileSync(join(dir, name, 'Cookies'), 'utf8'), name)
+    }
+  })
+
+  it('leaves the profile in place when metadata cannot be migrated', () => {
+    const old = join(dir, 'pi-browser-use')
+    mkdirSync(old)
+    writeFileSync(join(old, 'Cookies'), 'saved')
+    for (const data of ['bad json', '{"profile":{"info_cache":{"general":{}}}}']) {
+      writeFileSync(join(dir, 'Local State'), data)
+      assert.throws(() => ensureNamedProfile(dir))
+      assert.equal(readFileSync(join(old, 'Cookies'), 'utf8'), 'saved')
+      assert.equal(readFileSync(join(dir, 'Local State'), 'utf8'), data)
+    }
+  })
+
+  it(
+    'recognises a Chrome singleton symlink even without a target',
+    { skip: process.platform === 'win32' },
+    () => {
+      mkdirSync(join(dir, 'pi-browser-use'))
+      symlinkSync('hostname-123', join(dir, 'SingletonLock'))
+      assert.throws(() => ensureNamedProfile(dir), /refusing to migrate/)
+    }
+  )
 
   it('migrates a legacy Default directory', async () => {
     const fs = await import('node:fs')
@@ -84,7 +156,7 @@ describe('named profile', () => {
 describe('seedDisplayName', () => {
   let dir
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'pi-seed-'))
+    dir = mkdtempSync(join(tmpdir(), 'browser-seed-'))
   })
   afterEach(() => {
     rmSync(dir, { recursive: true, force: true })

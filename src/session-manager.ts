@@ -3,14 +3,14 @@
  * (spec sections 1, 8, 21, 24, 25).
  *
  * ```text
- * Pi Skills / Agent → BrowserSessionManager → Fresh | Persistent | Existing
+ * Host → BrowserSessionManager → Fresh | Persistent | Existing
  * ```
  *
  * - Fresh: temporary profile, headless, deleted afterwards (spec 12).
- * - Persistent: Pi-owned profile with headless-first automation and a
+ * - Persistent: managed profile with headless-first automation and a
  *   headed-background fallback per origin (spec 2, 4, 7, 8, 24).
- * - Existing: the user's own Chrome via autoConnect; Pi tabs are brokered by
- *   the Pi extension into the collapsed `browser-use` group (spec 13-20).
+ * - Existing: the user's own Chrome via autoConnect; Browser Use tabs are brokered by
+ *   the Browser Use extension into the collapsed `browser-use` group (spec 13-20).
  *
  * This module holds the state machines, capability resolution, and fallback
  * hierarchies. Process launching (chrome-launcher), locking (profile-lock),
@@ -18,7 +18,7 @@
  * logic stays unit-testable without a real Chrome.
  */
 
-import { PI_GROUP_TITLE } from './focus-policy.js'
+import { BROWSER_USE_GROUP_TITLE } from './focus-policy.js'
 import type {
   BrowserCapabilityRequest,
   BrowserSession,
@@ -184,7 +184,7 @@ export interface PersistentSessionOptions {
 }
 
 /**
- * Persistent: Pi's browser identity. Headless first; per-origin
+ * Persistent: Browser Use's browser identity. Headless first; per-origin
  * headed-background fallback; reauth via headed browser (spec 2, 7, 8).
  */
 export class PersistentSession extends BaseSession {
@@ -277,7 +277,7 @@ export class ExistingSession extends BaseSession {
       mode: 'existing',
       state: 'Using your existing Chrome',
       profile: 'Your browser',
-      execution: `Background tabs in "${PI_GROUP_TITLE}"`,
+      execution: `Background tabs in "${BROWSER_USE_GROUP_TITLE}"`,
     }
   }
 }
@@ -329,7 +329,7 @@ export function assertExistingBrokerAvailable(available: boolean): void {
   if (!available) {
     throw new Error(
       `Existing-mode tab broker unavailable: refusing to open unmanaged tabs. ` +
-        `Install the Browser Use extension so tabs land in the collapsed "${PI_GROUP_TITLE}" group.`
+        `Install the Browser Use extension so tabs land in the collapsed "${BROWSER_USE_GROUP_TITLE}" group.`
     )
   }
 }

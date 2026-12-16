@@ -6,8 +6,8 @@ export interface DoctorReport {
   mode: string
   headless: boolean
   launchesChrome: boolean
-  /** Who owns the Chrome process: Pi self-launch, shared peer, MCP launch, or user attach. */
-  backend?: 'pi-owned' | 'shared' | 'mcp-launched' | 'attached-external'
+  /** Who owns the Chrome process: Browser Use self-launch, shared peer, MCP launch, or user attach. */
+  backend?: 'managed' | 'shared' | 'mcp-launched' | 'attached-external'
   /** Agent sessions currently holding claimed pages (including self). */
   peers?: number
   /** Tab-bridge base URL when the Existing broker bridge is running. */
@@ -66,7 +66,7 @@ export async function diagnose(
 
 export function formatDoctorReport(report: DoctorReport, home: string = homedir()): string {
   const backendLine =
-    report.backend === 'pi-owned'
+    report.backend === 'managed'
       ? 'Chrome: browser-use managed process for this session (self-launched profile, MCP attached).'
       : report.backend === 'shared'
         ? 'Chrome: shared peer backend (owned by another live session; this session borrows pages only).'

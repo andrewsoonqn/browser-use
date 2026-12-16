@@ -9,7 +9,7 @@ tooling can pin to the shape it parses.
 | Field            | Type     | Description                                                                                                                   |
 | ---------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `schemaVersion`  | `1`      | Bumps on breaking shape changes.                                                                                              |
-| `harness`        | `string` | Always `pi-browser-use-task-eval`.                                                                                            |
+| `harness`        | `string` | Always `browser-use-task-eval`.                                                                                               |
 | `generatedAt`    | ISO time | When the run finished.                                                                                                        |
 | `revision`       | `string` | `GIT_COMMIT` or `GITHUB_SHA` when set, else `git rev-parse HEAD`, else `unknown`. Compare revisions before comparing results. |
 | `dependencyHash` | `string` | SHA-256 of `package-lock.json`; `unknown` when unreadable.                                                                    |

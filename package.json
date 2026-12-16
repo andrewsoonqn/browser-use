@@ -1,7 +1,7 @@
 {
   "name": "browser-use",
   "version": "0.12.24",
-  "description": "Opinionated browser automation via chrome-devtools-mcp: native Pi extension and portable Agent Plugins 1.0 skills + MCP server.",
+  "description": "Browser automation with chrome-devtools-mcp for standalone MCP clients, Agent Plugins 1.0 and the Pi coding agent.",
   "keywords": [
     "automation",
     "browser",
@@ -11,15 +11,15 @@
     "pi",
     "pi-package"
   ],
-  "homepage": "https://github.com/AndrewM-F/pi-browser-use#readme",
+  "homepage": "https://github.com/andrewsoonqn/browser-use/tree/fork#readme",
   "bugs": {
-    "url": "https://github.com/AndrewM-F/pi-browser-use/issues"
+    "url": "https://github.com/andrewsoonqn/browser-use/issues"
   },
   "license": "MIT",
   "author": "AndrewM-F",
   "repository": {
     "type": "git",
-    "url": "https://github.com/AndrewM-F/pi-browser-use.git"
+    "url": "https://github.com/andrewsoonqn/browser-use.git"
   },
   "files": [
     "dist/**/*.js",

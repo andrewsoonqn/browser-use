@@ -41,7 +41,7 @@ describe('resolveModeTarget', () => {
     assert.equal(next.sessionMode, 'persistent')
     assert.equal(next.headless, true)
     assert.equal(next.isolated, false)
-    assert.match(next.userDataDir ?? '', /browser-profile$/)
+    assert.match(next.userDataDir ?? '', /general$/)
     assert.equal(next.viewport, '1280x720')
   })
 

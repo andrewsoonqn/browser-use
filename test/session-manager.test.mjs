@@ -14,7 +14,7 @@ import {
   resolveModeForCapabilities,
 } from '../dist/session-manager.js'
 import { BrowserAuthRequired } from '../dist/session.js'
-import { PI_GROUP_TITLE } from '../dist/focus-policy.js'
+import { BROWSER_USE_GROUP_TITLE } from '../dist/focus-policy.js'
 
 function makeManager() {
   const fresh = new FreshSession(createMemoryTransport())
@@ -105,7 +105,7 @@ describe('ExistingSession', () => {
     const session = new ExistingSession(createMemoryTransport())
     const status = await session.getStatus()
     assert.equal(status.mode, 'existing')
-    assert.ok(status.execution.includes(PI_GROUP_TITLE))
+    assert.ok(status.execution.includes(BROWSER_USE_GROUP_TITLE))
   })
 
   it('refuses unmanaged tabs when the broker is unavailable', () => {

@@ -1,13 +1,12 @@
 ---
 name: auth-bootstrap
-description: "Initialize or reauthenticate the managed persistent browser profile. Use on a new machine or plugin instance, at a login wall, or when SSO, 2FA, passkeys or provider verification require a human. Works with native Pi and portable MCP hosts."
+description: "Initialize or reauthenticate the managed persistent browser profile. Use on a new machine or plugin instance, at a login wall, or when SSO, 2FA, passkeys or provider verification require a human."
 ---
 
 # Auth Bootstrap
 
-Each managed profile starts empty. Native Pi and portable clients have separate
-profiles by default. Call `browser_status` to identify this instance before doing
-anything: a signed-in daily Chrome or another agent client proves nothing about it.
+Call `browser_status` first to identify the managed profile. Clients sharing a profile
+can reuse its sign-ins. Verify the active account on the target site before proceeding.
 Never read, capture or paste passwords, one-time codes or session cookies into chat.
 
 ## First run: plain headed setup
